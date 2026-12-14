@@ -70,7 +70,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | Seq | Ticket ID | Title | Assignee | Branch | Phase | Depends On | Status | PR |
 |---|---|---|---|---|---|---|---|---|
 | 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `DONE` | PR #1 merged |
-| 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `PR OPEN` | `pranav -> main` |
+| 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
 | 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `TODO` | — |
 | 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `TODO` | — |
 | 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
@@ -158,7 +158,7 @@ As the system architect, I want a frozen, versioned JSON schema configuration de
 ---
 
 ### ESK-002: Define Inference Contract, Artifact Spec & Workspace Layout
-- [x] **Status:** `PR OPEN` (Implementation & tests verified on `pranav`; PR ready for `main`)
+- [x] **Status:** `DONE` (Merged into `main` via PR #2)
 - **Assignee:** `Pranav`
 - **Branch:** `pranav`
 - **Phase:** Phase 1 — Scoping & Architecture Contract
