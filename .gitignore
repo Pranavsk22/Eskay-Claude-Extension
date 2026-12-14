@@ -3,6 +3,7 @@
 .system_generated/
 .gemini/
 /brain/
-/Docs/
-Docs/
-docs/
+.env
+.env.*
+__pycache__/
+*.pyc
