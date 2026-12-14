@@ -3,7 +3,34 @@
 .system_generated/
 .gemini/
 /brain/
+
+# Secrets & environment variables
 .env
 .env.*
+!.env.example
+
+# Python environments & caches
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.pytest_cache/
+ml/.venv/
+.venv/
+venv/
+
+# Large intermediate ML weights, checkpoints & raw scraped data
+ml/checkpoints/
+ml/data/raw/
+ml/data/interim/
+eval/cache/
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.ckpt
+.huggingface/
+
+# OS & Node artifacts
+node_modules/
+.DS_Store
+Thumbs.db

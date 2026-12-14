@@ -69,8 +69,8 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 
 | Seq | Ticket ID | Title | Assignee | Branch | Phase | Depends On | Status | PR |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `PR OPEN` | `pranav -> main` |
-| 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `TODO` | — |
+| 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `DONE` | PR #1 merged |
+| 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `PR OPEN` | `pranav -> main` |
 | 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `TODO` | — |
 | 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `TODO` | — |
 | 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
@@ -100,7 +100,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 ---
 
 ### ESK-001: Freeze Domain Schemas, High-Impact Slots & Threshold Config
-- [x] **Status:** `PR OPEN` (Implementation & tests verified on `pranav`; PR ready for `main`)
+- [x] **Status:** `DONE` (Merged into `main` via PR #1)
 - **Assignee:** `Pranav`
 - **Branch:** `pranav`
 - **Phase:** Phase 1 — Scoping & Schema Design
@@ -158,7 +158,7 @@ As the system architect, I want a frozen, versioned JSON schema configuration de
 ---
 
 ### ESK-002: Define Inference Contract, Artifact Spec & Workspace Layout
-- [ ] **Status:** `TODO`
+- [x] **Status:** `PR OPEN` (Implementation & tests verified on `pranav`; PR ready for `main`)
 - **Assignee:** `Pranav`
 - **Branch:** `pranav`
 - **Phase:** Phase 1 — Scoping & Architecture Contract
@@ -183,11 +183,11 @@ As a team lead coordinating parallel ML and extension development, I want a froz
 - Update `.gitignore` to ignore raw API `.env` secrets, large intermediate training checkpoints (`.pt`/`.safetensors` caches), and Python venvs while keeping code/configs clean (document Git LFS or release asset instructions if quantized `.onnx` > 50–100 MB).
 
 #### Subtasks
-- [ ] Author `Docs/INFERENCE_CONTRACT.md` specifying JS/Python API shapes, delimiter tokens, ONNX tensor I/O conventions, and `model_manifest.json` schema.
-- [ ] Scaffold `ml/README.md`, `eval/README.md`, `eskay/model/model_manifest.example.json`, and `eskay/vendor/README.md`.
-- [ ] Update `.gitignore` for `.env`, Python virtualenvs (`ml/.venv/`), raw checkpoint blobs, and local evaluation caches.
-- [ ] Implement deterministic `eskay/src/mockInferenceAdapter.js` conforming to `Docs/INFERENCE_CONTRACT.md` (returns realistic domain scores, single clarifying question for short/ambiguous inputs like the Avatar example, and valid schema sections for all domains).
-- [ ] Write `test/inference-contract-test.js` verifying `mockInferenceAdapter` passes `schemas/schemas.v1.json` validation across all domains and both ask/expand paths.
+- [x] Author `Docs/INFERENCE_CONTRACT.md` specifying JS/Python API shapes, delimiter tokens, ONNX tensor I/O conventions, and `model_manifest.json` schema.
+- [x] Scaffold `ml/README.md`, `eval/README.md`, `eskay/model/model_manifest.example.json`, and `eskay/vendor/README.md`.
+- [x] Update `.gitignore` for `.env`, Python virtualenvs (`ml/.venv/`), raw checkpoint blobs, and local evaluation caches.
+- [x] Implement deterministic `eskay/src/mockInferenceAdapter.js` conforming to `Docs/INFERENCE_CONTRACT.md` (returns realistic domain scores, single clarifying question for short/ambiguous inputs like the Avatar example, and valid schema sections for all domains).
+- [x] Write `test/inference-contract-test.js` verifying `mockInferenceAdapter` passes `schemas/schemas.v1.json` validation across all domains and both ask/expand paths.
 
 #### Acceptance Criteria
 - Both `ml/` and `eskay/` contracts match `schemas/schemas.v1.json` 1:1.
@@ -205,9 +205,9 @@ As a team lead coordinating parallel ML and extension development, I want a froz
 - `TC-002-3`: Skipped clarification (`clarificationAnswer = null`) produces complete schema output without crashing.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] `node test/inference-contract-test.js` passes 100%, and existing v1 tests still pass.
-- [ ] `Docs/TASK_LIST.md` updated, zero merge conflicts with `main`, pushed to `pranav`, PR created to `main`.
+- [x] All subtasks checked off.
+- [x] `node test/inference-contract-test.js` passes 100%, and existing v1 tests still pass.
+- [x] `Docs/TASK_LIST.md` updated, zero merge conflicts with `main`, pushed to `pranav`, PR created to `main`.
 
 ---
 
