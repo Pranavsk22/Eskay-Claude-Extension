@@ -170,9 +170,7 @@ Once the ticket is complete, tests pass, code is pushed to `<branch>`, and the P
    Look at the immediate next pending ticket in [`Docs/TASK_LIST.md`](./TASK_LIST.md) (`ESK-YYY`):
    - **Case 1 — Next ticket is assigned to the SAME person:**
      - Inform the user: *"Next sequential ticket is `ESK-YYY` (`<Title>`), also assigned to `<Name>`."*
-     - **Important dependency check:**
-       - If `ESK-YYY` depends on `ESK-XXX` (your just-opened PR) or builds directly on your current branch: check with the user whether to wait for `ESK-XXX` PR merge into `main` first (recommended so PRs stay single-ticket and cleanly stacked!) or stack directly on `<branch>` and immediately start `ESK-YYY`.
-       - When continuing on the same laptop/person, proceed straight into Phase A/B for `ESK-YYY` once confirmed (or right away if working autonomously per the user's session instruction!).
+     - **CRITICAL SYNC RULE:** **Always pull from `main` (Phase A: `git fetch origin`, `git checkout main`, `git pull origin main`, and `git merge origin/main` into `<branch>`) BEFORE starting any next coding task.** Wait for the current PR to merge into `main` first (recommended so PRs stay single-ticket and `main` stays authoritative), then pull `main` and begin `ESK-YYY` — never start a new coding ticket without pulling `main` first unless the user explicitly instructs stacking on `<branch>`.
    - **Case 2 — Next ticket is assigned to a DIFFERENT person:**
      - Inform the user clearly: *"Next sequential ticket is `ESK-YYY` (`<Title>`), which is assigned to `<Other Teammate>`. Please review/merge PR for `ESK-XXX` into `main` so `<Other Teammate>` can pull `main` and begin `ESK-YYY` on their laptop."*
      - Do **not** start coding another teammate's ticket unless the user explicitly overrides and reassigns it.
@@ -208,7 +206,7 @@ Before writing any code, read these files completely:
 4. Docs/TASK_LIST.md
 
 Follow every rule in Docs/INSTRUCTIONS.md strictly:
-- First run `git fetch origin`, pull `main`, checkout `sandosh` (tracking `origin/sandosh`), and merge `origin/main` into `sandosh` so we are 100% aligned with zero conflicts.
+- First run `git fetch origin`, pull `main`, checkout `sandosh` (tracking `origin/sandosh`), and merge `origin/main` into `sandosh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
 - Inspect Docs/TASK_LIST.md to verify which tickets are assigned to Sandosh and check whether their `Depends On` prerequisite tickets (such as ESK-001 and ESK-002) are marked DONE/merged on `main`. If a prerequisite ticket is still pending on Pranav's side, tell me immediately instead of starting blocked work.
 - Once unblocked, pick up my next pending sequential ticket in Docs/TASK_LIST.md, implement all subtasks, satisfy all Acceptance Criteria and Edge Cases, write and run all Test Cases (using Apple Silicon MPS where applicable), and verify every Definition of Done item.
 - Update Docs/TASK_LIST.md (mark subtasks `[x]`, DoD `[x]`, and status `PR OPEN`), merge `origin/main` into `sandosh` to ensure zero merge conflicts, commit and push ONLY to `origin/sandosh` (NEVER push or merge directly to `main`), and create/provide the Pull Request to `main`.
@@ -226,7 +224,7 @@ Before writing any code, read these files completely:
 4. Docs/TASK_LIST.md
 
 Follow every rule in Docs/INSTRUCTIONS.md strictly:
-- First run `git fetch origin`, pull `main`, checkout `hitesh` (tracking `origin/hitesh`), and merge `origin/main` into `hitesh` so we are 100% aligned with zero conflicts.
+- First run `git fetch origin`, pull `main`, checkout `hitesh` (tracking `origin/hitesh`), and merge `origin/main` into `hitesh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
 - Inspect Docs/TASK_LIST.md to check my assigned tickets (`ESK-011` through `ESK-019`) and their `Depends On` prerequisites.
   - Note: Once `ESK-002` is DONE/merged on `main`, ask me if I want to start the Parallel Fast-Track (`ESK-011`–`ESK-013`, `ESK-016` using `mockInferenceAdapter.js`) immediately, or wait for Sandosh's `ESK-010` ONNX bundle before `ESK-014`–`ESK-015`. If `ESK-002` itself is not yet merged on `main`, tell me immediately before coding.
 - Pick up my next unblocked sequential ticket, implement all subtasks, satisfy all Acceptance Criteria and Edge Cases, write and run all Test Cases, and verify every Definition of Done item.

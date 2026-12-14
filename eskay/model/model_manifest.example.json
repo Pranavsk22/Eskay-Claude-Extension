@@ -1,0 +1,36 @@
+{
+  "manifest_version": "1.0.0",
+  "model_pack_version": "3.0.0-example",
+  "schema_pack_version": "1.0.0",
+  "architecture": "split-heads",
+  "quantization": "int8",
+  "tokenizer": {
+    "type": "bpe",
+    "file": "tokenizer.json",
+    "config_file": "tokenizer_config.json",
+    "max_input_tokens": 512,
+    "max_output_tokens": 512,
+    "special_tokens": {
+      "pad_token": "<pad>",
+      "eos_token": "</s>",
+      "gate_prefix": "[ESKAY_GATE]",
+      "expand_prefix": "[ESKAY_EXPAND]"
+    }
+  },
+  "components": {
+    "gate_classifier": {
+      "file": "gate_classifier_int8.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "input_names": ["input_ids", "attention_mask"],
+      "output_names": ["domain_logits", "ambiguity_score", "slot_ig_logits"],
+      "use_kv_cache": false
+    },
+    "prompt_expander": {
+      "file": "prompt_expander_int8.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "input_names": ["input_ids", "attention_mask"],
+      "output_names": ["logits"],
+      "use_kv_cache": true
+    }
+  }
+}
