@@ -42,10 +42,13 @@ Each team member works **exclusively** on their own dedicated Git branch:
 
 Follow these **6 phases** in exact order for every single ticket:
 
-### Phase A — Pre-Work Identity & `main` Sync (MANDATORY BEFORE ANY CODING)
+### Phase A — Pre-Work Identity, Git Config & `main` Sync (MANDATORY BEFORE ANY CODING)
 1. **Identify the active team member** (`Pranav`, `Sandosh`, or `Hitesh`) for this laptop/session. If unclear from the user's prompt, ask the user before writing any code.
-2. **Check `git status`** to verify there are no uncommitted leftover edits from an unrelated task.
-3. **Pull latest `main` and sync your dedicated branch** BEFORE reading/editing code:
+2. **Verify Git Author Identity (`user.name` & `user.email`) BEFORE committing:**
+   - GitHub links commits to a profile and DP strictly via a **verified email** on that GitHub account.
+   - Run `git config user.name` and `git config user.email`. If unset, placeholder, or not matching the user's real GitHub username and verified GitHub email (or `<id>+<username>@users.noreply.github.com`), ask the user for their GitHub username and verified GitHub email and set both locally/globally (`git config user.name "<GitHubUsername>"` and `git config user.email "<VerifiedGitHubEmail>"`) before committing.
+3. **Check `git status`** to verify there are no uncommitted leftover edits from an unrelated task.
+4. **Pull latest `main` and sync your dedicated branch** BEFORE reading/editing code:
 
 **macOS / Linux (`zsh` / `bash` — Sandosh):**
 ```bash
@@ -180,6 +183,7 @@ Once the ticket is complete, tests pass, code is pushed to `<branch>`, and the P
 ## 4. Quick Checklist for Coding Agents
 
 Before replying "done" on any ticket, verify every box:
+- [ ] Verified `git config user.name` & `git config user.email` match the teammate's GitHub username and verified GitHub email.
 - [ ] Pulled latest `origin/main` and merged into `<branch>` BEFORE starting work.
 - [ ] All subtasks, Acceptance Criteria, Edge Cases, and Test Cases for `ESK-XXX` satisfied.
 - [ ] All tests executed **after final edit** and 100% passing (no skipped/faked tests).
@@ -206,7 +210,8 @@ Before writing any code, read these files completely:
 4. Docs/TASK_LIST.md
 
 Follow every rule in Docs/INSTRUCTIONS.md strictly:
-- First run `git fetch origin`, pull `main`, checkout `sandosh` (tracking `origin/sandosh`), and merge `origin/main` into `sandosh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
+- FIRST verify my Git identity (`git config user.name` and `git config user.email`). Ask me to confirm my exact GitHub username and verified GitHub email (or update local/global git config if unset or mismatched) so every commit displays my GitHub username and profile picture (DP) properly.
+- Next, run `git fetch origin`, pull `main`, checkout `sandosh` (tracking `origin/sandosh`), and merge `origin/main` into `sandosh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
 - Inspect Docs/TASK_LIST.md to verify which tickets are assigned to Sandosh and check whether their `Depends On` prerequisite tickets (such as ESK-001 and ESK-002) are marked DONE/merged on `main`. If a prerequisite ticket is still pending on Pranav's side, tell me immediately instead of starting blocked work.
 - Once unblocked, pick up my next pending sequential ticket in Docs/TASK_LIST.md, implement all subtasks, satisfy all Acceptance Criteria and Edge Cases, write and run all Test Cases (using Apple Silicon MPS where applicable), and verify every Definition of Done item.
 - Update Docs/TASK_LIST.md (mark subtasks `[x]`, DoD `[x]`, and status `PR OPEN`), merge `origin/main` into `sandosh` to ensure zero merge conflicts, commit and push ONLY to `origin/sandosh` (NEVER push or merge directly to `main`), and create/provide the Pull Request to `main`.
@@ -224,7 +229,8 @@ Before writing any code, read these files completely:
 4. Docs/TASK_LIST.md
 
 Follow every rule in Docs/INSTRUCTIONS.md strictly:
-- First run `git fetch origin`, pull `main`, checkout `hitesh` (tracking `origin/hitesh`), and merge `origin/main` into `hitesh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
+- FIRST verify my Git identity (`git config user.name` and `git config user.email`). Ask me to confirm my exact GitHub username and verified GitHub email (or update local/global git config if unset or mismatched) so every commit displays my GitHub username and profile picture (DP) properly.
+- Next, run `git fetch origin`, pull `main`, checkout `hitesh` (tracking `origin/hitesh`), and merge `origin/main` into `hitesh` BEFORE starting any coding task (and repeat this pull-from-main sync before EVERY subsequent ticket too).
 - Inspect Docs/TASK_LIST.md to check my assigned tickets (`ESK-011` through `ESK-019`) and their `Depends On` prerequisites.
   - Note: Once `ESK-002` is DONE/merged on `main`, ask me if I want to start the Parallel Fast-Track (`ESK-011`–`ESK-013`, `ESK-016` using `mockInferenceAdapter.js`) immediately, or wait for Sandosh's `ESK-010` ONNX bundle before `ESK-014`–`ESK-015`. If `ESK-002` itself is not yet merged on `main`, tell me immediately before coding.
 - Pick up my next unblocked sequential ticket, implement all subtasks, satisfy all Acceptance Criteria and Edge Cases, write and run all Test Cases, and verify every Definition of Done item.
