@@ -1,0 +1,10 @@
+# Python 3.9-compatible toolchain for Apple Silicon MPS and ONNX export.
+torch==2.6.0
+transformers==4.48.3
+datasets==3.6.0
+onnx==1.17.0
+onnxruntime==1.19.2
+optimum[onnxruntime]==1.24.0
+anthropic>=0.39,<1
+pytest>=8,<9
+urllib3<2

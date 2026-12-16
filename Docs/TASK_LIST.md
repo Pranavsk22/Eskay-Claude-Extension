@@ -71,7 +71,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 |---|---|---|---|---|---|---|---|---|
 | 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `DONE` | PR #1 merged |
 | 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
-| 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `TODO` | — |
+| 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `PR OPEN` | — |
 | 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `TODO` | — |
 | 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
 | 6 | `ESK-006` | Benchmark Candidate Student Backbones & Lock Architecture | Sandosh | `sandosh` | Phase 3 | `ESK-005` | `TODO` | — |
@@ -212,7 +212,7 @@ As a team lead coordinating parallel ML and extension development, I want a froz
 ---
 
 ### ESK-003: Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus
-- [ ] **Status:** `TODO`
+- [x] **Status:** `PR OPEN`
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Data Collection
@@ -239,11 +239,11 @@ As the ML lead on a MacBook M5 Pro, I want a reproducible Python ML workspace an
 - Log provenance and license metadata per source in `ml/data/sources_manifest.json`.
 
 #### Subtasks
-- [ ] Create `ml/requirements.txt` and `ml/scripts/check_env.py` verifying MPS acceleration on MacBook M5 Pro and ONNX export toolchain.
-- [ ] Write `ml/scripts/collect_corpus.py` to ingest public/self-authored rough prompts, scrub PII, deduplicate near-duplicates, and tag preliminary domain + source license.
-- [ ] Write `ml/scripts/split_dataset.py` to produce strictly disjoint `train.jsonl`, `dev.jsonl`, and `test_frozen.jsonl` (250–300 balanced examples) with cross-split similarity leak checks.
-- [ ] Run pipeline to produce raw corpus & verify domain balance + zero train/dev/test overlap.
-- [ ] Write `ml/tests/test_corpus_pipeline.py` testing PII scrubbing, deduplication, and split disjointness.
+- [x] Create `ml/requirements.txt` and `ml/scripts/check_env.py` verifying MPS acceleration on MacBook M5 Pro and ONNX export toolchain.
+- [x] Write `ml/scripts/collect_corpus.py` to ingest public/self-authored rough prompts, scrub PII, deduplicate near-duplicates, and tag preliminary domain + source license.
+- [x] Write `ml/scripts/split_dataset.py` to produce strictly disjoint `train.jsonl`, `dev.jsonl`, and `test_frozen.jsonl` (250–300 balanced examples) with cross-split similarity leak checks.
+- [x] Run pipeline to produce raw corpus & verify domain balance + zero train/dev/test overlap.
+- [x] Write `ml/tests/test_corpus_pipeline.py` testing PII scrubbing, deduplication, and split disjointness.
 
 #### Acceptance Criteria
 - `check_env.py` reports MPS available (`True`) on M5 Pro and ONNX packages import cleanly.
@@ -262,9 +262,9 @@ As the ML lead on a MacBook M5 Pro, I want a reproducible Python ML workspace an
 - `TC-003-3`: Domain distribution check confirms every enabled domain meets minimum representation threshold.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] All `ml/tests/test_corpus_pipeline.py` tests pass.
-- [ ] Corpus scripts & `sources_manifest.json` committed (without raw secrets); `Docs/TASK_LIST.md` updated; PR opened from `sandosh` to `main` with zero conflicts.
+- [x] All subtasks checked off.
+- [x] All `ml/tests/test_corpus_pipeline.py` tests pass.
+- [x] Corpus scripts & `sources_manifest.json` committed (without raw secrets); `Docs/TASK_LIST.md` updated; PR opened from `sandosh` to `main` with zero conflicts.
 
 ---
 

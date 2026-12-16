@@ -1,0 +1,58 @@
+{
+  "seed": 20261216,
+  "similarity_metric": "Jaccard similarity over normalized word trigrams",
+  "similarity_threshold_percent": 80,
+  "domain_counts": {
+    "creative_concept": {
+      "total": 1690,
+      "train": 1478,
+      "dev": 152,
+      "test_frozen": 60,
+      "ambiguous": 845,
+      "clear": 845
+    },
+    "generic": {
+      "total": 1690,
+      "train": 1478,
+      "dev": 152,
+      "test_frozen": 60,
+      "ambiguous": 845,
+      "clear": 845
+    },
+    "marketing_content": {
+      "total": 1690,
+      "train": 1478,
+      "dev": 152,
+      "test_frozen": 60,
+      "ambiguous": 845,
+      "clear": 845
+    },
+    "research_framing": {
+      "total": 1690,
+      "train": 1478,
+      "dev": 152,
+      "test_frozen": 60,
+      "ambiguous": 845,
+      "clear": 845
+    },
+    "software_requirements": {
+      "total": 1690,
+      "train": 1478,
+      "dev": 152,
+      "test_frozen": 60,
+      "ambiguous": 845,
+      "clear": 845
+    }
+  },
+  "split_counts": {
+    "train": 7390,
+    "dev": 760,
+    "test_frozen": 300
+  },
+  "sha256": {
+    "train": "8e493fb23a8d86249e3a5952ed3698644b2235c81f7858d71ffa08303a4516d4",
+    "dev": "94c4653a42121ec62d5e12c5242126bd0fa794d63b1902e3200ab90983551b0f",
+    "test_frozen": "1dcde680ba1b204b2b51f813f27399d2f7385b9887875401baa5bc96e193608c"
+  },
+  "cross_split_leaks": 0
+}
