@@ -18,3 +18,32 @@
 2. Store `ANTHROPIC_API_KEY` only in `.env` (never committed).
 3. Never use `ml/data/test_frozen.jsonl` for training, threshold calibration, or hyperparameter selection.
 4. Keep schemas aligned with `../schemas/schemas.v1.json` and tensor/formatting specs aligned with `../Docs/INFERENCE_CONTRACT.md`.
+
+## ESK-003 Corpus Setup
+
+Create the isolated environment and install the pinned-compatible toolchain:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r ml/requirements.txt
+.venv/bin/python -m ml.scripts.check_env --require-mps
+```
+
+The collector accepts JSONL inputs with `raw_input`, `domain_id`, `source_id`,
+and `license` fields. `--generate-per-domain` produces original synthetic
+examples under CC0-1.0; it does not fetch or silently mix in third-party text.
+Use documented, license-verified JSONL sources with `--input` when available.
+The committed starter corpus is synthetic because no external corpus license
+has yet been reviewed. To recreate it and its stratified splits:
+
+```sh
+.venv/bin/python -m ml.scripts.collect_corpus --generate-per-domain 1800
+.venv/bin/python -m ml.scripts.split_dataset
+.venv/bin/python -m pytest ml/tests/test_corpus_pipeline.py
+```
+
+`test_frozen.jsonl` is generated only by the split step; do not use it for model
+training, threshold calibration, or hyperparameter selection. The generated
+corpus is balanced across every enabled schema domain and the synthetic
+ambiguity labels are balanced within each domain.

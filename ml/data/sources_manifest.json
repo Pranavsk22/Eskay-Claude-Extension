@@ -1,0 +1,32 @@
+{
+  "manifest_version": "1.0.0",
+  "generated_by": "ml/scripts/collect_corpus.py",
+  "privacy": "Emails, phone numbers, usernames, and recognized API tokens are redacted before output.",
+  "collection_stats": {
+    "input": 9000,
+    "accepted": 8450,
+    "rejected_exact_duplicate": 92,
+    "rejected_near_duplicate": 12,
+    "accepted_before_domain_balance": 8896,
+    "dropped_for_domain_balance": 446
+  },
+  "sources": [
+    {
+      "source_id": "eskay_synthetic_prompts_v1",
+      "source_type": "original_synthetic",
+      "license": "CC0-1.0",
+      "source_url": null,
+      "attribution": null,
+      "description": "Original examples generated from first-party Eskay templates; no third-party text included.",
+      "record_count": 8450,
+      "domain_counts": {
+        "creative_concept": 1690,
+        "generic": 1690,
+        "marketing_content": 1690,
+        "research_framing": 1690,
+        "software_requirements": 1690
+      }
+    }
+  ],
+  "source_policy": "Every input requires a source_id and explicit license metadata; the pipeline does not verify license terms."
+}
