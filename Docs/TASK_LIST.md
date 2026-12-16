@@ -71,8 +71,8 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 |---|---|---|---|---|---|---|---|---|
 | 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `DONE` | PR #1 merged |
 | 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
-| 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `IN PROGRESS` | — |
-| 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `TODO` | — |
+| 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `DONE` | PR #4 merged |
+| 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `IN PROGRESS` | — |
 | 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
 | 6 | `ESK-006` | Benchmark Candidate Student Backbones & Lock Architecture | Sandosh | `sandosh` | Phase 3 | `ESK-005` | `TODO` | — |
 | 7 | `ESK-007` | Train Domain Selector, Ambiguity Classifier & Question Generator | Sandosh | `sandosh` | Phase 3 | `ESK-006` | `TODO` | — |
@@ -212,7 +212,7 @@ As a team lead coordinating parallel ML and extension development, I want a froz
 ---
 
 ### ESK-003: Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus
-- [ ] **Status:** `IN PROGRESS`
+- [x] **Status:** `DONE` (Merged into `main` via PR #4)
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Data Collection
@@ -264,12 +264,12 @@ As the ML lead on a MacBook M5 Pro, I want a reproducible Python ML workspace an
 #### Definition of Done
 - [x] All subtasks checked off.
 - [x] All `ml/tests/test_corpus_pipeline.py` tests pass.
-- [ ] Corpus scripts & `sources_manifest.json` committed (without raw secrets); `Docs/TASK_LIST.md` updated; PR opened from `sandosh` to `main` with zero conflicts.
+- [x] Corpus scripts & `sources_manifest.json` committed (without raw secrets); `Docs/TASK_LIST.md` updated; PR #4 merged into `main` with zero conflicts.
 
 ---
 
 ### ESK-004: Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot
-- [ ] **Status:** `TODO`
+- [ ] **Status:** `IN PROGRESS`
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Teacher Distillation Pilot
