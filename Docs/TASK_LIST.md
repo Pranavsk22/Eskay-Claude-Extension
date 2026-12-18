@@ -72,7 +72,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | 1 | `ESK-001` | Freeze Domain Schemas, High-Impact Slots & Threshold Config | Pranav | `pranav` | Phase 1 | — | `DONE` | PR #1 merged |
 | 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
 | 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `DONE` | PR #4 merged |
-| 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `IN PROGRESS` | — |
+| 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `PR OPEN` | PR #6 |
 | 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
 | 6 | `ESK-006` | Benchmark Candidate Student Backbones & Lock Architecture | Sandosh | `sandosh` | Phase 3 | `ESK-005` | `TODO` | — |
 | 7 | `ESK-007` | Train Domain Selector, Ambiguity Classifier & Question Generator | Sandosh | `sandosh` | Phase 3 | `ESK-006` | `TODO` | — |
@@ -269,7 +269,7 @@ As the ML lead on a MacBook M5 Pro, I want a reproducible Python ML workspace an
 ---
 
 ### ESK-004: Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot
-- [ ] **Status:** `IN PROGRESS`
+- [x] **Status:** `PR OPEN`
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Teacher Distillation Pilot
@@ -294,12 +294,12 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 - Manually audit a **random 5% sample** (~15–20 records) plus error logs and document findings in `ml/reports/pilot_audit.md` (tune teacher prompt if schema pass rate < 95% or questions are generic/multi-question).
 
 #### Subtasks
-- [ ] Design versioned teacher system/user prompts in `ml/prompts/teacher_distill_v1.txt` grounded in `schemas/schemas.v1.json`.
-- [ ] Implement `ml/scripts/distill_teacher.py` with retry/rate-limit handling, token/cost tracker, checkpoint resume, and `--limit` flag for pilot vs. full runs.
-- [ ] Implement `ml/scripts/filter_distilled.py` running `validate_schema.py`, checking single-question constraints (`?` count / no bundled multi-questions), and checking `clarified != unclarified` sanity when `is_ambiguous=true`.
-- [ ] Execute 300-example pilot run and log actual API cost, latency, and filter pass rate.
-- [ ] Perform 5% manual spot-check and author `ml/reports/pilot_audit.md`; refine teacher prompt if needed.
-- [ ] Write `ml/tests/test_distill_filter.py` with mocked API responses verifying parsing, checkpoint resume, and quality filtering.
+- [x] Design versioned teacher system/user prompts in `ml/prompts/teacher_distill_v1.txt` grounded in `schemas/schemas.v1.json`.
+- [x] Implement `ml/scripts/distill_teacher.py` with retry/rate-limit handling, token/cost tracker, checkpoint resume, and `--limit` flag for pilot vs. full runs.
+- [x] Implement `ml/scripts/filter_distilled.py` running `validate_schema.py`, checking single-question constraints (`?` count / no bundled multi-questions), and checking `clarified != unclarified` sanity when `is_ambiguous=true`.
+- [x] Execute 300-example pilot run and log actual API cost, latency, and filter pass rate.
+- [x] Perform 5% manual spot-check and author `ml/reports/pilot_audit.md`; refine teacher prompt if needed.
+- [x] Write `ml/tests/test_distill_filter.py` with mocked API responses verifying parsing, checkpoint resume, and quality filtering.
 
 #### Acceptance Criteria
 - Teacher script is 100% scripted, resumable, and uses `.env` for API keys (`NFR-MAINT-2`).
@@ -318,9 +318,9 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 - `TC-004-3`: Cost estimator accurately tracks input/output tokens against pilot budget cap.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] Offline unit tests pass; 300-example pilot complete and `ml/reports/pilot_audit.md` written.
-- [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, PR opened from `sandosh` to `main`.
+- [x] All subtasks checked off.
+- [x] Offline unit tests pass; 300-example pilot complete and `ml/reports/pilot_audit.md` written.
+- [x] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, PR #6 opened from `sandosh` to `main`.
 
 ---
 

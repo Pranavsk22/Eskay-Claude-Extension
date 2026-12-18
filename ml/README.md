@@ -47,3 +47,27 @@ has yet been reviewed. To recreate it and its stratified splits:
 training, threshold calibration, or hyperparameter selection. The generated
 corpus is balanced across every enabled schema domain and the synthetic
 ambiguity labels are balanced within each domain.
+
+## ESK-004 Teacher Pilot
+
+Add `ANTHROPIC_API_KEY` to the ignored repository-root `.env` file locally;
+never commit or paste the key into chat. Before a paid run, verify the current
+model pricing and use an explicit budget cap. The default input is
+`ml/data/train.jsonl`; the distiller refuses an input named `test_frozen`.
+The checkpoint and per-request usage ledger make successful and quarantined
+requests resumable and keep their billed costs in the budget total.
+
+Run a balanced 300-record pilot, then validate the checkpoint:
+
+```sh
+.venv/bin/python -m ml.scripts.distill_teacher \
+  --model claude-haiku-5-5 --limit 300 --max-cost-usd 2.00
+.venv/bin/python -m ml.scripts.filter_distilled
+.venv/bin/python -m pytest ml/tests/test_distill_filter.py
+```
+
+The filter exits non-zero if its pass rate is below 95%. Review its accepted
+and rejected JSONL outputs before writing the manual pilot audit.
+The distiller disables thinking, caches the fixed system prompt, and budgets
+against conservative per-request token bounds. For the larger ESK-005 corpus,
+`--use-batch` enables the resumable asynchronous Message Batches API.

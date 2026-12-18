@@ -1,0 +1,896 @@
+#!/usr/bin/env python3
+"""Generate resumable, schema-validated Claude teacher labels."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import math
+import os
+import re
+import sys
+import time
+import uuid
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Optional
+
+import anthropic
+
+from ml.scripts.collect_corpus import read_jsonl
+from ml.scripts.filter_distilled import validate_distilled_record
+from schemas.validate_schema import load_schema_pack
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_INPUT = ROOT / "ml" / "data" / "train.jsonl"
+DEFAULT_ENV = ROOT / ".env"
+DEFAULT_PROMPT = ROOT / "ml" / "prompts" / "teacher_distill_v1.txt"
+DEFAULT_OUTPUT = ROOT / "ml" / "data" / "raw" / "teacher_checkpoint.jsonl"
+DEFAULT_QUARANTINE = ROOT / "ml" / "data" / "raw" / "teacher_quarantine.jsonl"
+DEFAULT_USAGE_LEDGER = ROOT / "ml" / "data" / "raw" / "teacher_usage.jsonl"
+DEFAULT_SCHEMA = ROOT / "schemas" / "schemas.v1.json"
+DEFAULT_MODEL = "claude-haiku-5-5"
+PROMPT_VERSION = "teacher_distill_v1.2"
+USD_PER_MILLION_TOKENS = 1_000_000
+MODEL_PRICES_USD_PER_MILLION = {
+    # Anthropic pricing page, verified 2026-12-16; refresh before paid runs.
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+JSON_FENCE_RE = re.compile(r"\A```(?:json)?\s*(.*?)\s*```\Z", re.IGNORECASE | re.DOTALL)
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised before an API call when its conservative cost estimate exceeds the cap."""
+
+
+def load_api_key(env_path: Path = DEFAULT_ENV) -> str:
+    if not env_path.is_file():
+        raise FileNotFoundError(f"API key file not found: {env_path}. Add ANTHROPIC_API_KEY to this ignored .env file.")
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        name, separator, value = line.partition("=")
+        if separator and name.strip() == "ANTHROPIC_API_KEY":
+            key = value.strip()
+            if len(key) >= 2 and key[0] == key[-1] and key[0] in {"'", '"'}:
+                key = key[1:-1]
+            if key:
+                return key
+            raise ValueError(f"ANTHROPIC_API_KEY is empty in {env_path}.")
+    raise ValueError(f"ANTHROPIC_API_KEY was not found in {env_path}.")
+
+
+def load_system_prompt(prompt_path: Path, schema_pack: dict[str, Any]) -> str:
+    template = prompt_path.read_text(encoding="utf-8")
+    marker = "{{DOMAINS_JSON}}"
+    if template.count(marker) != 1:
+        raise ValueError(f"{prompt_path} must contain exactly one {marker} placeholder.")
+    enabled_domains = {
+        domain_id: domain
+        for domain_id, domain in schema_pack["domains"].items()
+        if domain.get("enabled") is True
+    }
+    return template.replace(marker, json.dumps(enabled_domains, ensure_ascii=False, indent=2))
+
+
+def select_balanced_records(
+    records: list[dict[str, Any]], limit: Optional[int], seed: int = 20261216
+) -> list[dict[str, Any]]:
+    if limit is None:
+        return list(records)
+    if limit < 1:
+        raise ValueError("--limit must be positive.")
+    if limit > len(records):
+        raise ValueError(f"--limit {limit} exceeds the {len(records)} available records.")
+
+    buckets: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
+    for row in records:
+        domain_id = row.get("domain_id")
+        ambiguous = row.get("is_ambiguous")
+        if not isinstance(domain_id, str) or not isinstance(ambiguous, bool):
+            raise ValueError("Balanced sampling requires each row to have domain_id and boolean is_ambiguous.")
+        buckets[(domain_id, ambiguous)].append(row)
+
+    import random
+
+    rng = random.Random(seed)
+    for bucket in buckets.values():
+        rng.shuffle(bucket)
+    selected: list[dict[str, Any]] = []
+    bucket_keys = sorted(buckets)
+    while len(selected) < limit:
+        for key in bucket_keys:
+            if buckets[key]:
+                selected.append(buckets[key].pop())
+                if len(selected) == limit:
+                    break
+    return selected
+
+
+def parse_teacher_json(response_text: str) -> dict[str, Any]:
+    text = response_text.strip()
+    fenced = JSON_FENCE_RE.fullmatch(text)
+    if fenced:
+        text = fenced.group(1).strip()
+    payload = json.loads(text)
+    if not isinstance(payload, dict):
+        raise ValueError("Teacher response must be one JSON object.")
+    return payload
+
+
+def estimate_input_tokens(text: str) -> int:
+    """Upper bound text tokens by UTF-8 bytes, with room for message framing."""
+    return max(1, len(text.encode("utf-8")) + 32)
+
+
+def estimate_request_cost_usd(
+    system_prompt: str,
+    user_message: str,
+    max_output_tokens: int,
+    input_price_per_million: float,
+    output_price_per_million: float,
+) -> float:
+    estimated_input = estimate_input_tokens(system_prompt + user_message)
+    return (
+        estimated_input * input_price_per_million * 1.25
+        + max_output_tokens * output_price_per_million
+    ) / USD_PER_MILLION_TOKENS
+
+
+def actual_cost_usd(
+    input_tokens: int,
+    output_tokens: int,
+    input_price: float,
+    output_price: float,
+    cache_creation_input_tokens: int = 0,
+    cache_read_input_tokens: int = 0,
+) -> float:
+    return (
+        input_tokens * input_price
+        + cache_creation_input_tokens * input_price * 1.25
+        + cache_read_input_tokens * input_price * 0.1
+        + output_tokens * output_price
+    ) / USD_PER_MILLION_TOKENS
+
+
+def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _load_checkpoint(path: Path, model: str) -> tuple[set[str], dict[str, float]]:
+    if not path.exists():
+        return set(), {}
+    rows = read_jsonl(path)
+    completed: set[str] = set()
+    costs: dict[str, float] = {}
+    for row in rows:
+        record_id = row.get("id")
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError(f"Checkpoint record in {path} is missing a valid id.")
+        if record_id in completed:
+            raise ValueError(f"Duplicate checkpoint id {record_id!r} in {path}.")
+        if row.get("teacher_model") != model:
+            raise ValueError(
+                f"Checkpoint model mismatch for {record_id!r}: "
+                f"{row.get('teacher_model')!r} != {model!r}."
+            )
+        cost = row.get("cost_usd")
+        if (
+            not isinstance(cost, (int, float))
+            or isinstance(cost, bool)
+            or not math.isfinite(cost)
+            or cost < 0
+        ):
+            raise ValueError(f"Checkpoint record {record_id!r} has invalid cost_usd.")
+        completed.add(record_id)
+        costs[record_id] = float(cost)
+    return completed, costs
+
+
+def _load_usage_spend(
+    path: Path, checkpoint_costs: dict[str, float]
+) -> tuple[float, dict[str, dict[str, float | int]]]:
+    if not path.exists():
+        return sum(checkpoint_costs.values()), {
+            record_id: {
+                "cost_usd": cost,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+            }
+            for record_id, cost in checkpoint_costs.items()
+        }
+    events = read_jsonl(path)
+    request_ids: set[str] = set()
+    usage_by_record: dict[str, dict[str, float | int]] = defaultdict(
+        lambda: {
+            "cost_usd": 0.0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+        }
+    )
+    for event in events:
+        request_id = event.get("request_id")
+        record_id = event.get("id")
+        cost = event.get("cost_usd")
+        input_tokens = event.get("input_tokens")
+        output_tokens = event.get("output_tokens")
+        cache_creation_input_tokens = event.get("cache_creation_input_tokens", 0)
+        cache_read_input_tokens = event.get("cache_read_input_tokens", 0)
+        if not isinstance(request_id, str) or not request_id or request_id in request_ids:
+            raise ValueError(f"Usage ledger {path} contains a missing or duplicate request_id.")
+        if (
+            not isinstance(record_id, str)
+            or not isinstance(cost, (int, float))
+            or isinstance(cost, bool)
+            or not math.isfinite(cost)
+            or cost < 0
+            or not isinstance(input_tokens, int)
+            or isinstance(input_tokens, bool)
+            or input_tokens < 0
+            or not isinstance(output_tokens, int)
+            or isinstance(output_tokens, bool)
+            or output_tokens < 0
+            or not isinstance(cache_creation_input_tokens, int)
+            or isinstance(cache_creation_input_tokens, bool)
+            or cache_creation_input_tokens < 0
+            or not isinstance(cache_read_input_tokens, int)
+            or isinstance(cache_read_input_tokens, bool)
+            or cache_read_input_tokens < 0
+        ):
+            raise ValueError(f"Usage ledger {path} contains an invalid billing record.")
+        request_ids.add(request_id)
+        usage_by_record[record_id]["cost_usd"] += float(cost)
+        usage_by_record[record_id]["input_tokens"] += input_tokens
+        usage_by_record[record_id]["output_tokens"] += output_tokens
+        usage_by_record[record_id]["cache_creation_input_tokens"] += cache_creation_input_tokens
+        usage_by_record[record_id]["cache_read_input_tokens"] += cache_read_input_tokens
+    for record_id, checkpoint_cost in checkpoint_costs.items():
+        usage = usage_by_record.get(record_id)
+        ledger_cost = usage["cost_usd"] if usage else None
+        if ledger_cost is None or not math.isclose(ledger_cost, checkpoint_cost, rel_tol=1e-7, abs_tol=1e-9):
+            raise ValueError(f"Usage ledger and checkpoint costs disagree for record {record_id!r}.")
+    return sum(usage["cost_usd"] for usage in usage_by_record.values()), dict(usage_by_record)
+
+
+def _response_text(response: Any) -> str:
+    text_parts = [
+        block.text
+        for block in response.content
+        if getattr(block, "type", None) == "text" and isinstance(getattr(block, "text", None), str)
+    ]
+    if not text_parts:
+        block_types = sorted(
+            {
+                str(getattr(block, "type", "unknown"))
+                for block in response.content
+            }
+        )
+        raise ValueError(f"Anthropic response contained no text block (types: {block_types}).")
+    return "\n".join(text_parts)
+
+
+def _retry_after_seconds(error: anthropic.APIStatusError, fallback: float) -> float:
+    header = error.response.headers.get("retry-after")
+    if header is not None:
+        try:
+            return max(0.0, float(header))
+        except ValueError:
+            pass
+    return fallback
+
+
+async def _create_with_backoff(
+    client: Any,
+    *,
+    model: str,
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    max_tokens: int,
+    max_attempts: int,
+    retry_base_delay: float,
+) -> Any:
+    for attempt in range(max_attempts):
+        try:
+            return await client.messages.create(
+                model=model,
+                system=[
+                    {
+                        "type": "text",
+                        "text": system_prompt,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                messages=messages,
+                max_tokens=max_tokens,
+                thinking={"type": "disabled"},
+                output_config={"effort": "low"},
+            )
+        except anthropic.APIConnectionError:
+            if attempt + 1 == max_attempts:
+                raise
+            await asyncio.sleep(min(retry_base_delay * (2**attempt), 30.0))
+        except anthropic.APIStatusError as exc:
+            if exc.status_code not in RETRYABLE_STATUS_CODES or attempt + 1 == max_attempts:
+                raise
+            fallback = min(retry_base_delay * (2**attempt), 30.0)
+            await asyncio.sleep(_retry_after_seconds(exc, fallback))
+    raise RuntimeError("API retry loop exited unexpectedly.")
+
+
+def _usage_counts(response: Any) -> tuple[int, int]:
+    usage = getattr(response, "usage", None)
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    cache_creation_input_tokens = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    cache_read_input_tokens = getattr(usage, "cache_read_input_tokens", 0) or 0
+    if (
+        not isinstance(input_tokens, int)
+        or isinstance(input_tokens, bool)
+        or input_tokens < 0
+        or not isinstance(output_tokens, int)
+        or isinstance(output_tokens, bool)
+        or output_tokens < 0
+        or not isinstance(cache_creation_input_tokens, int)
+        or isinstance(cache_creation_input_tokens, bool)
+        or cache_creation_input_tokens < 0
+        or not isinstance(cache_read_input_tokens, int)
+        or isinstance(cache_read_input_tokens, bool)
+        or cache_read_input_tokens < 0
+    ):
+        raise ValueError("Anthropic response is missing valid token usage.")
+    return input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens
+
+
+async def run_distillation(
+    records: list[dict[str, Any]],
+    client: Any,
+    *,
+    schema_pack: dict[str, Any],
+    system_prompt: str,
+    output_path: Path,
+    quarantine_path: Path,
+    usage_ledger_path: Path,
+    model: str,
+    max_output_tokens: int,
+    max_cost_usd: float,
+    input_price_per_million: float,
+    output_price_per_million: float,
+    limit: Optional[int] = None,
+    seed: int = 20261216,
+    max_api_attempts: int = 5,
+    max_format_retries: int = 1,
+    retry_base_delay: float = 1.0,
+) -> dict[str, Any]:
+    if max_api_attempts < 1:
+        raise ValueError("max_api_attempts must be at least one.")
+    if max_format_retries < 0:
+        raise ValueError("max_format_retries cannot be negative.")
+    if max_output_tokens < 1 or not math.isfinite(max_cost_usd) or max_cost_usd <= 0:
+        raise ValueError("max_output_tokens and max_cost_usd must be positive.")
+    if (
+        not math.isfinite(input_price_per_million)
+        or not math.isfinite(output_price_per_million)
+        or input_price_per_million < 0
+        or output_price_per_million < 0
+    ):
+        raise ValueError("Token prices cannot be negative.")
+
+    record_ids = [row.get("id") for row in records]
+    if any(not isinstance(record_id, str) or not record_id for record_id in record_ids):
+        raise ValueError("Every input record must have a non-empty id.")
+    if len(record_ids) != len(set(record_ids)):
+        raise ValueError("Input records contain duplicate IDs.")
+
+    selected = select_balanced_records(records, limit, seed)
+    completed, checkpoint_costs = _load_checkpoint(output_path, model)
+    spent, usage_by_record = _load_usage_spend(usage_ledger_path, checkpoint_costs)
+    unknown_checkpoint_ids = completed - set(record_ids)
+    if unknown_checkpoint_ids:
+        raise ValueError(f"Checkpoint contains IDs absent from input: {sorted(unknown_checkpoint_ids)[:5]}")
+    if spent >= max_cost_usd:
+        raise BudgetExceededError(f"Checkpoint spend ${spent:.6f} has reached the ${max_cost_usd:.2f} budget cap.")
+
+    processed = 0
+    skipped = 0
+    quarantined = 0
+    started_at = time.perf_counter()
+    for row in selected:
+        record_id = row["id"]
+        if record_id in completed:
+            skipped += 1
+            continue
+        if not isinstance(row.get("raw_input"), str) or not row["raw_input"].strip():
+            raise ValueError(f"Input record {record_id!r} has empty raw_input.")
+
+        user_content = json.dumps(
+            {"record_id": record_id, "raw_input": row["raw_input"]},
+            ensure_ascii=False,
+        )
+        messages: list[dict[str, str]] = [{"role": "user", "content": user_content}]
+        previous_usage = usage_by_record.get(record_id, {})
+        input_tokens_total = int(previous_usage.get("input_tokens", 0))
+        output_tokens_total = int(previous_usage.get("output_tokens", 0))
+        cache_creation_tokens_total = int(previous_usage.get("cache_creation_input_tokens", 0))
+        cache_read_tokens_total = int(previous_usage.get("cache_read_input_tokens", 0))
+        record_cost = float(previous_usage.get("cost_usd", 0.0))
+        record_started = time.perf_counter()
+        completed_record = False
+
+        for format_attempt in range(max_format_retries + 1):
+            preflight_cost = estimate_request_cost_usd(
+                system_prompt,
+                "\n".join(message["content"] for message in messages),
+                max_output_tokens,
+                input_price_per_million,
+                output_price_per_million,
+            )
+            if spent + preflight_cost > max_cost_usd:
+                raise BudgetExceededError(
+                    f"Record {record_id!r} may cost up to ${preflight_cost:.6f}; "
+                    f"current spend is ${spent:.6f} against the ${max_cost_usd:.2f} cap. "
+                    "No request was sent for this record."
+                )
+
+            try:
+                response = await _create_with_backoff(
+                    client,
+                    model=model,
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    max_tokens=max_output_tokens,
+                    max_attempts=max_api_attempts,
+                    retry_base_delay=retry_base_delay,
+                )
+            except (anthropic.APIConnectionError, anthropic.APIStatusError) as exc:
+                status = getattr(exc, "status_code", None)
+                safe_error = f"{type(exc).__name__}" + (f" (HTTP {status})" if status else "")
+                _append_jsonl(
+                    quarantine_path,
+                    {"id": record_id, "reason": "api_error", "error": safe_error},
+                )
+                raise RuntimeError(f"Teacher API failed for record {record_id!r}: {safe_error}") from exc
+
+            (
+                used_input,
+                used_output,
+                used_cache_creation,
+                used_cache_read,
+            ) = _usage_counts(response)
+            input_tokens_total += used_input
+            output_tokens_total += used_output
+            cache_creation_tokens_total += used_cache_creation
+            cache_read_tokens_total += used_cache_read
+            attempt_cost = actual_cost_usd(
+                used_input,
+                used_output,
+                input_price_per_million,
+                output_price_per_million,
+                cache_creation_input_tokens=used_cache_creation,
+                cache_read_input_tokens=used_cache_read,
+            )
+            _append_jsonl(
+                usage_ledger_path,
+                {
+                    "request_id": uuid.uuid4().hex,
+                    "id": record_id,
+                    "format_attempt": format_attempt + 1,
+                    "input_tokens": used_input,
+                    "output_tokens": used_output,
+                    "cache_creation_input_tokens": used_cache_creation,
+                    "cache_read_input_tokens": used_cache_read,
+                    "cost_usd": attempt_cost,
+                },
+            )
+            record_cost += attempt_cost
+            spent += attempt_cost
+            record_usage = usage_by_record.setdefault(
+                record_id,
+                {
+                    "cost_usd": 0.0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                },
+            )
+            record_usage["cost_usd"] += attempt_cost
+            record_usage["input_tokens"] += used_input
+            record_usage["output_tokens"] += used_output
+            record_usage["cache_creation_input_tokens"] += used_cache_creation
+            record_usage["cache_read_input_tokens"] += used_cache_read
+            response_text = ""
+            validation_errors: list[str]
+            try:
+                response_text = _response_text(response)
+                teacher_payload = parse_teacher_json(response_text)
+                result = {
+                    **teacher_payload,
+                    "id": record_id,
+                    "raw_input": row["raw_input"],
+                    "source_domain_id": row.get("domain_id"),
+                    "source_id": row.get("source_id"),
+                    "license": row.get("license"),
+                    "teacher_model": model,
+                    "prompt_version": PROMPT_VERSION,
+                    "usage": {
+                        "input_tokens": input_tokens_total,
+                        "output_tokens": output_tokens_total,
+                        "cache_creation_input_tokens": cache_creation_tokens_total,
+                        "cache_read_input_tokens": cache_read_tokens_total,
+                    },
+                    "cost_usd": round(record_cost, 10),
+                    "latency_seconds": round(time.perf_counter() - record_started, 4),
+                }
+                validation_errors = validate_distilled_record(result, schema_pack)
+            except (json.JSONDecodeError, ValueError) as exc:
+                validation_errors = [str(exc)]
+
+            if not validation_errors:
+                _append_jsonl(output_path, result)
+                completed.add(record_id)
+                processed += 1
+                completed_record = True
+                break
+
+            _append_jsonl(
+                quarantine_path,
+                {
+                    "id": record_id,
+                    "reason": "invalid_teacher_response",
+                    "format_attempt": format_attempt + 1,
+                    "errors": validation_errors,
+                    "response": response_text,
+                },
+            )
+            if format_attempt < max_format_retries:
+                if response_text:
+                    messages.append({"role": "assistant", "content": response_text})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Correct the previous response. Fix every validation error below, "
+                            "preserve the input intent, and return only the required JSON object. "
+                            "For a bundled-question error, keep `missing_high_impact_slots` as needed, "
+                            "but ask about ONLY the first/highest-information-gain slot. The question "
+                            "must not ask about a second slot; do not join separate requests with "
+                            "'and' or 'or'. For example, ask 'Who is the primary audience?' rather "
+                            "than 'Who is the audience and how will they use this?'.\n"
+                            + json.dumps(validation_errors, ensure_ascii=False)
+                        ),
+                    }
+                )
+        if not completed_record:
+            quarantined += 1
+        if spent > max_cost_usd:
+            raise BudgetExceededError(
+                f"Actual spend reached ${spent:.6f}, above the ${max_cost_usd:.2f} cap after "
+                f"record {record_id!r}; no further requests will be sent."
+            )
+
+    return {
+        "selected_count": len(selected),
+        "processed_count": processed,
+        "skipped_completed_count": skipped,
+        "quarantined_count": quarantined,
+        "actual_cost_usd": round(spent, 6),
+        "elapsed_seconds": round(time.perf_counter() - started_at, 3),
+        "checkpoint": str(output_path),
+        "quarantine": str(quarantine_path),
+        "model": model,
+    }
+
+
+async def run_batch_distillation(
+    records: list[dict[str, Any]],
+    client: Any,
+    *,
+    schema_pack: dict[str, Any],
+    system_prompt: str,
+    output_path: Path,
+    quarantine_path: Path,
+    usage_ledger_path: Path,
+    model: str,
+    max_output_tokens: int,
+    max_cost_usd: float,
+    input_price_per_million: float,
+    output_price_per_million: float,
+    limit: Optional[int] = None,
+    seed: int = 20261216,
+    poll_interval: float = 15.0,
+) -> dict[str, Any]:
+    if poll_interval <= 0 or not math.isfinite(poll_interval):
+        raise ValueError("Batch polling interval must be positive.")
+    if max_output_tokens < 1 or not math.isfinite(max_cost_usd) or max_cost_usd <= 0:
+        raise ValueError("max_output_tokens and max_cost_usd must be positive.")
+    if "test_frozen" in output_path.name.casefold():
+        raise ValueError("Refusing to distill test_frozen data.")
+
+    record_ids = [row.get("id") for row in records]
+    if any(not isinstance(record_id, str) or not record_id for record_id in record_ids):
+        raise ValueError("Every input record must have a non-empty id.")
+    if len(record_ids) != len(set(record_ids)):
+        raise ValueError("Input records contain duplicate IDs.")
+
+    selected = select_balanced_records(records, limit, seed)
+    record_by_id = {row["id"]: row for row in selected}
+    completed, checkpoint_costs = _load_checkpoint(output_path, model)
+    spent, _ = _load_usage_spend(usage_ledger_path, checkpoint_costs)
+    pending = [row for row in selected if row["id"] not in completed]
+    if not pending:
+        return {
+            "selected_count": len(selected),
+            "processed_count": 0,
+            "skipped_completed_count": len(selected),
+            "quarantined_count": 0,
+            "actual_cost_usd": round(spent, 6),
+            "elapsed_seconds": 0.0,
+            "checkpoint": str(output_path),
+            "quarantine": str(quarantine_path),
+            "model": model,
+            "batch_id": None,
+        }
+
+    state_path = output_path.with_suffix(output_path.suffix + ".batch.json")
+    if state_path.exists():
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if state.get("model") != model or not isinstance(state.get("batch_id"), str):
+            raise ValueError(f"Invalid or mismatched batch state in {state_path}.")
+        batch_ids = state.get("record_ids")
+        if not isinstance(batch_ids, list) or not batch_ids or any(
+            not isinstance(record_id, str) or record_id not in record_by_id
+            for record_id in batch_ids
+        ):
+            raise ValueError(f"Batch state in {state_path} does not match the selected input records.")
+        if not set(row["id"] for row in pending).issubset(batch_ids):
+            raise ValueError(f"Batch state in {state_path} omits pending input records.")
+        batch_id = state["batch_id"]
+        batch_record_ids = batch_ids
+        batch = await client.messages.batches.retrieve(batch_id)
+    else:
+        batch_record_ids = [row["id"] for row in pending]
+        requests = []
+        estimated_total = 0.0
+        for row in pending:
+            if not isinstance(row.get("raw_input"), str) or not row["raw_input"].strip():
+                raise ValueError(f"Input record {row['id']!r} has empty raw_input.")
+            content = json.dumps(
+                {"record_id": row["id"], "raw_input": row["raw_input"]},
+                ensure_ascii=False,
+            )
+            estimated_total += estimate_request_cost_usd(
+                system_prompt,
+                content,
+                max_output_tokens,
+                input_price_per_million,
+                output_price_per_million,
+            )
+            requests.append(
+                {
+                    "custom_id": row["id"],
+                    "params": {
+                        "model": model,
+                        "max_tokens": max_output_tokens,
+                        "system": [
+                            {
+                                "type": "text",
+                                "text": system_prompt,
+                                "cache_control": {"type": "ephemeral"},
+                            }
+                        ],
+                        "messages": [{"role": "user", "content": content}],
+                        "thinking": {"type": "disabled"},
+                        "output_config": {"effort": "low"},
+                    },
+                }
+            )
+        if spent + estimated_total > max_cost_usd:
+            raise BudgetExceededError(
+                f"Batch worst-case estimate ${estimated_total:.6f} plus existing spend "
+                f"${spent:.6f} exceeds the ${max_cost_usd:.2f} budget cap. No batch was submitted."
+            )
+        batch = await client.messages.batches.create(requests=requests)
+        batch_id = batch.id
+        state = {"batch_id": batch_id, "model": model, "record_ids": batch_record_ids}
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_state_path = state_path.with_suffix(state_path.suffix + ".tmp")
+        temporary_state_path.write_text(json.dumps(state), encoding="utf-8")
+        os.replace(temporary_state_path, state_path)
+
+    started_at = time.perf_counter()
+    while batch.processing_status != "ended":
+        await asyncio.sleep(poll_interval)
+        batch = await client.messages.batches.retrieve(batch_id)
+
+    processed = 0
+    skipped = len(selected) - len(pending)
+    quarantined = 0
+    seen_results: set[str] = set()
+
+    class _BatchMessageClient:
+        def __init__(self, message: Any):
+            self.messages = self
+            self.message = message
+
+        async def create(self, **kwargs: Any) -> Any:
+            return self.message
+
+    results = await client.messages.batches.results(batch_id)
+    async for item in results:
+        record_id = item.custom_id
+        if record_id not in batch_record_ids or record_id in seen_results:
+            raise ValueError(f"Batch {batch_id} returned an unknown or duplicate custom_id {record_id!r}.")
+        seen_results.add(record_id)
+        result = item.result
+        if result.type != "succeeded":
+            error = getattr(result, "error", None)
+            _append_jsonl(
+                quarantine_path,
+                {
+                    "id": record_id,
+                    "reason": "batch_request_error",
+                    "batch_id": batch_id,
+                    "error": str(error or result.type),
+                },
+            )
+            quarantined += 1
+            continue
+
+        summary = await run_distillation(
+            [record_by_id[record_id]],
+            _BatchMessageClient(result.message),
+            schema_pack=schema_pack,
+            system_prompt=system_prompt,
+            output_path=output_path,
+            quarantine_path=quarantine_path,
+            usage_ledger_path=usage_ledger_path,
+            model=model,
+            max_output_tokens=max_output_tokens,
+            max_cost_usd=max_cost_usd,
+            input_price_per_million=input_price_per_million / 2,
+            output_price_per_million=output_price_per_million / 2,
+            max_api_attempts=1,
+            max_format_retries=0,
+        )
+        processed += summary["processed_count"]
+        quarantined += summary["quarantined_count"]
+
+    missing_results = set(batch_record_ids) - seen_results
+    for record_id in sorted(missing_results):
+        _append_jsonl(
+            quarantine_path,
+            {
+                "id": record_id,
+                "reason": "missing_batch_result",
+                "batch_id": batch_id,
+            },
+        )
+        quarantined += 1
+
+    state_path.unlink(missing_ok=True)
+    final_completed, final_checkpoint_costs = _load_checkpoint(output_path, model)
+    final_spent, _ = _load_usage_spend(usage_ledger_path, final_checkpoint_costs)
+    return {
+        "selected_count": len(selected),
+        "processed_count": processed,
+        "skipped_completed_count": skipped,
+        "quarantined_count": quarantined,
+        "actual_cost_usd": round(final_spent, 6),
+        "elapsed_seconds": round(time.perf_counter() - started_at, 3),
+        "checkpoint": str(output_path),
+        "quarantine": str(quarantine_path),
+        "model": model,
+        "batch_id": batch_id,
+    }
+
+
+async def _run_cli(args: argparse.Namespace) -> dict[str, Any]:
+    if "test_frozen" in args.input.name.casefold():
+        raise ValueError("Refusing to distill test_frozen data.")
+    input_price, output_price = MODEL_PRICES_USD_PER_MILLION.get(args.model, (None, None))
+    if args.input_price_per_million is not None:
+        input_price = args.input_price_per_million
+    if args.output_price_per_million is not None:
+        output_price = args.output_price_per_million
+    if input_price is None or output_price is None:
+        raise ValueError(
+            f"No built-in prices for {args.model!r}; provide both per-million token price flags."
+        )
+
+    schema_pack = load_schema_pack(args.schema)
+    system_prompt = load_system_prompt(args.prompt, schema_pack)
+    records = read_jsonl(args.input)
+    if not records:
+        raise ValueError(f"No records found in {args.input}.")
+    api_key = load_api_key(args.env_file)
+    client = anthropic.AsyncAnthropic(api_key=api_key, max_retries=0)
+    try:
+        shared_options = {
+            "schema_pack": schema_pack,
+            "system_prompt": system_prompt,
+            "output_path": args.output,
+            "quarantine_path": args.quarantine,
+            "usage_ledger_path": args.usage_ledger,
+            "model": args.model,
+            "max_output_tokens": args.max_output_tokens,
+            "max_cost_usd": args.max_cost_usd,
+            "input_price_per_million": input_price,
+            "output_price_per_million": output_price,
+            "limit": args.limit,
+            "seed": args.seed,
+        }
+        if args.use_batch:
+            return await run_batch_distillation(
+                records,
+                client,
+                **shared_options,
+                poll_interval=args.batch_poll_seconds,
+            )
+        return await run_distillation(
+            records,
+            client,
+            **shared_options,
+            max_api_attempts=args.retry_attempts,
+            max_format_retries=args.format_retries,
+            retry_base_delay=args.retry_base_delay,
+        )
+    finally:
+        await client.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--quarantine", type=Path, default=DEFAULT_QUARANTINE)
+    parser.add_argument("--usage-ledger", type=Path, default=DEFAULT_USAGE_LEDGER)
+    parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV)
+    parser.add_argument("--prompt", type=Path, default=DEFAULT_PROMPT)
+    parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--limit", type=int, help="Process a balanced subset, e.g. --limit 300 for the pilot.")
+    parser.add_argument("--seed", type=int, default=20261216)
+    parser.add_argument("--max-output-tokens", type=int, default=4096)
+    parser.add_argument("--max-cost-usd", type=float, default=2.0)
+    parser.add_argument("--input-price-per-million", type=float)
+    parser.add_argument("--output-price-per-million", type=float)
+    parser.add_argument("--retry-attempts", type=int, default=5)
+    parser.add_argument("--format-retries", type=int, default=1)
+    parser.add_argument("--retry-base-delay", type=float, default=1.0)
+    parser.add_argument(
+        "--use-batch",
+        action="store_true",
+        help="Use the asynchronous Message Batches API (lower cost, intended for ESK-005).",
+    )
+    parser.add_argument("--batch-poll-seconds", type=float, default=15.0)
+    args = parser.parse_args()
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be positive")
+    if args.retry_attempts < 1 or args.format_retries < 0 or args.retry_base_delay < 0:
+        parser.error("Retry attempts must be positive; format retries and delay cannot be negative.")
+    if args.max_output_tokens < 1 or args.max_cost_usd <= 0:
+        parser.error("Output token limit and budget must be positive.")
+    try:
+        summary = asyncio.run(_run_cli(args))
+    except BudgetExceededError as exc:
+        print(f"BUDGET STOP: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
