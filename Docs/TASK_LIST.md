@@ -294,12 +294,12 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 - Manually audit a **random 5% sample** (~15–20 records) plus error logs and document findings in `ml/reports/pilot_audit.md` (tune teacher prompt if schema pass rate < 95% or questions are generic/multi-question).
 
 #### Subtasks
-- [ ] Design versioned teacher system/user prompts in `ml/prompts/teacher_distill_v1.txt` grounded in `schemas/schemas.v1.json`.
-- [ ] Implement `ml/scripts/distill_teacher.py` with retry/rate-limit handling, token/cost tracker, checkpoint resume, and `--limit` flag for pilot vs. full runs.
-- [ ] Implement `ml/scripts/filter_distilled.py` running `validate_schema.py`, checking single-question constraints (`?` count / no bundled multi-questions), and checking `clarified != unclarified` sanity when `is_ambiguous=true`.
-- [ ] Execute 300-example pilot run and log actual API cost, latency, and filter pass rate.
-- [ ] Perform 5% manual spot-check and author `ml/reports/pilot_audit.md`; refine teacher prompt if needed.
-- [ ] Write `ml/tests/test_distill_filter.py` with mocked API responses verifying parsing, checkpoint resume, and quality filtering.
+- [x] Design versioned teacher system/user prompts in `ml/prompts/teacher_distill_v1.txt` grounded in `schemas/schemas.v1.json`.
+- [x] Implement `ml/scripts/distill_teacher.py` with retry/rate-limit handling, token/cost tracker, checkpoint resume, and `--limit` flag for pilot vs. full runs.
+- [x] Implement `ml/scripts/filter_distilled.py` running `validate_schema.py`, checking single-question constraints (`?` count / no bundled multi-questions), and checking `clarified != unclarified` sanity when `is_ambiguous=true`.
+- [x] Execute 300-example pilot run and log actual API cost, latency, and filter pass rate.
+- [x] Perform 5% manual spot-check and author `ml/reports/pilot_audit.md`; refine teacher prompt if needed.
+- [x] Write `ml/tests/test_distill_filter.py` with mocked API responses verifying parsing, checkpoint resume, and quality filtering.
 
 #### Acceptance Criteria
 - Teacher script is 100% scripted, resumable, and uses `.env` for API keys (`NFR-MAINT-2`).
@@ -318,8 +318,8 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 - `TC-004-3`: Cost estimator accurately tracks input/output tokens against pilot budget cap.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] Offline unit tests pass; 300-example pilot complete and `ml/reports/pilot_audit.md` written.
+- [x] All subtasks checked off.
+- [x] Offline unit tests pass; 300-example pilot complete and `ml/reports/pilot_audit.md` written.
 - [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, PR opened from `sandosh` to `main`.
 
 ---
