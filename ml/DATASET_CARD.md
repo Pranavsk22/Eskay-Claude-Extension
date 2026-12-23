@@ -7,9 +7,12 @@ but that artifact was stopped after system memory fell to 7% free. A separate
 Q4_K_M 9B smoke attempt kept 32% free but took 358 seconds and produced no
 accepted record. The user then selected Qwen3.5-4B NVFP4 for the fresh pilot;
 its one smoke-test record passed filtering in 77.18 seconds with 43% free
-memory while loaded. The first three records now pass filtering (3/3); the
-pilot is running again after a narrow heading-level normalization and
-regression test. The full-corpus run has not started.
+memory while loaded. The 300-record pilot is paused at 29 durable checkpoint
+rows; all 29 pass the filter (29/29), but this partial result is not the
+completed pilot pass rate. The last accepted ID is
+`p_7e7e987758f98608a346`; two additional attempted IDs have no accepted row
+yet and will be retried on resume. The model is unloaded; system memory is now
+67% free. The full-corpus run has not started.
 
 ## Intended Use
 
@@ -140,9 +143,11 @@ random 5% full-corpus quality review.
 A fresh balanced 300-record Qwen3.5-4B NVFP4 pilot is required because the
 teacher changed from the smoke-tested models. It writes only to
 `ml/data/distilled_qwen35_4b_nvfp4.jsonl`, with quarantine at
-`ml/data/raw/qwen35_4b_nvfp4_quarantine.jsonl`; it must achieve at least a
-95% filter pass rate and receive a new 15-record user review before scaling.
-The approved full-corpus target is 6,000 balanced train+dev records.
+`ml/data/raw/qwen35_4b_nvfp4_quarantine.jsonl`. It is paused at 29/300
+checkpoint rows; a partial filter accepted all 29, but the 95% requirement
+applies to the complete 300-record pilot. Resume the same checkpoint, then
+prepare a new 15-record user review before scaling. The approved full-corpus
+target is 6,000 balanced train+dev records.
 
 The historical Qwen3-8B checkpoint is `ml/data/distilled_qwen3.jsonl`. Invalid teacher
 responses are written to `ml/data/raw/qwen3_quarantine.jsonl`; schema/filter
@@ -208,7 +213,8 @@ added after the full run and split preparation.
 - Ollama, Qwen3-14B, Qwen3-8B, Qwen3.5-4B, and both Qwen3.5-9B variants are
   installed. The 9B NVFP4 run has two accepted smoke records but caused severe
   memory pressure; 9B Q4_K_M had no accepted smoke record. The 4B NVFP4
-  smoke passed and its 300-record pilot is in progress.
+  smoke passed; its pilot is paused at 29/300, with all 29 current checkpoint
+  rows passing the filter. The model is unloaded.
 - The historical Qwen3-8B pilot passed filtering with mean latency of 109.00
   seconds per record. Its 308 accepted records remain separate from the new
   Qwen3.5-4B pilot and target.
