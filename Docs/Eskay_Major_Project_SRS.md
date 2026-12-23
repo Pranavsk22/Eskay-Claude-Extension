@@ -59,7 +59,7 @@ Out of scope for this version: multi-turn (more than one) clarifying questions p
  
 ### 1.6 Definitions, Acronyms, and
  
-Abbreviations Term                             Meaning The large hosted LLM (Claude) Teacher model                      used to generate high-quality training labels via distillation The small, distilled, quantized Student model                      model that runs on-device in the shipped extension A fixed, domain-specific structured template (e.g., Objectives, Features, Visual Schema Direction, UX, Reasoning, Summary) that an expansion must conform to
+Abbreviations Term                             Meaning The teacher model                      generates high-quality training labels via distillation (ESK-004 used Claude for its historical pilot; ESK-005 uses local Apache-2.0 Qwen3 and excludes Claude labels from student training) The small, distilled, quantized Student model                      model that runs on-device in the shipped extension A fixed, domain-specific structured template (e.g., Objectives, Features, Visual Schema Direction, UX, Reasoning, Summary) that an expansion must conform to
  
 The component/decision point Ambiguity gate                      that determines whether to ask a clarifying question or expand immediately A schema field flagged, per domain, as significantly affecting High-impact slot output quality if left unfilled (e.g., “Target Platform”) The client-side inference runtime ONNX Runtime Web                    used to run the quantized student model in-browser The result produced by executing a (raw or expanded) Downstream output                   prompt against a separate, fixed target LLM — the actual object of evaluation
  
@@ -99,7 +99,7 @@ Constraints The student model must be small enough to run with acceptable latenc
  
 ### 2.6 Assumptions and Dependencies
  
-Assumes availability of a teacher LLM (Claude, via API) during the data-generation and distillation phase; the shipped product does not depend on this at runtime in the default mode. Assumes ONNX Runtime Web continues to support the chosen model architecture and quantization scheme at time of deployment. Assumes a small pool of peer raters is available during the evaluation phase for human judgment tasks (Section 8). Depends on the availability and continued licensing terms of any public corpora used for training-data collection (documented in a dataset card, per the project plan).
+Assumes local availability of the selected Qwen3 model artifact and Ollama runtime during ESK-005 distillation; the shipped product does not depend on either at runtime. ESK-005 student-training data excludes Claude-labeled pilot rows. Assumes ONNX Runtime Web continues to support the chosen model architecture and quantization scheme at time of deployment. Assumes a small pool of peer raters is available during the evaluation phase for human judgment tasks (Section 8). Depends on the availability and continued licensing terms of any public corpora used for training-data collection (documented in a dataset card, per the project plan).
  
 ## 3. Functional Requirements
  
@@ -245,11 +245,11 @@ None beyond standard consumer laptop/desktop CPU (and GPU, if available and supp
  
 ONNX Runtime Web: client-side inference engine for the
  
-quantized student model. Teacher model API (Claude): used during the offline data- generation/distillation phase, and optionally at runtime only in full- power mode (Section 3.6). Browser extension platform APIs (manifest v3): for UI rendering, local storage, and clipboard access. Local storage (browser-provided): for personalization state; no external database in the default mode.
+quantized student model. Local Qwen3.5/Ollama OpenAI-compatible endpoint: used only during offline ESK-005 data generation. An optional hosted teacher API may be used at runtime only in full-power mode (Section 3.6), under its separate user-consent and credentials requirements. Browser extension platform APIs (manifest v3): for UI rendering, local storage, and clipboard access. Local storage (browser-provided): for personalization state; no external database in the default mode.
  
 ### 4.4 Communication Interfaces
  
-No network communication is required for the default (on-device) expansion flow. HTTPS calls to the teacher model API are required only during offline data generation (development time) and, optionally, during full-power mode at runtime.
+No external network communication is required for the default (on-device) expansion flow. ESK-005 data generation communicates only with the localhost Qwen3.5/Ollama endpoint; HTTPS calls are optional and limited to the separately enabled full-power mode at runtime.
  
 ## 5. Non-Functional Requirements
  
@@ -423,9 +423,7 @@ Student model size is bounded by the latency target validated on mid-range consu
  
 ### 9.2 Assumptions
  
-The teacher model (Claude) remains available and its API pricing remains within the project’s budgeted range throughout the data-
- 
-collection phase. ONNX Runtime Web continues to support the chosen model architecture and quantization approach through the deployment phase. Peer raters recruited for human evaluation remain available through the evaluation phase (Phase 6 of the project plan).
+The selected local Qwen3.5 model artifact and Ollama runtime remain available for the ESK-005 data-collection phase. No Claude API access or Claude-labeled records are required for ESK-005 student training. ONNX Runtime Web continues to support the chosen model architecture and quantization approach through the deployment phase. Peer raters recruited for human evaluation remain available through the evaluation phase (Phase 6 of the project plan).
  
 ### 9.3 Future Work (Explicitly Out of Scope
  
