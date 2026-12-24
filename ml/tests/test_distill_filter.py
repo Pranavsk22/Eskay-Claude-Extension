@@ -757,6 +757,100 @@ def test_local_openai_strips_slot_check_scratchpad_before_saving(tmp_path: Path)
     assert validate_distilled_record(saved, SCHEMA_PACK) == []
 
 
+def test_local_openai_staged_derives_clear_and_ambiguous_records(tmp_path: Path):
+    from ml.scripts.distill_teacher import run_local_openai_staged_distillation
+
+    clear_sections = {
+        "Objective": "Build a clear guide.",
+        "Key Requirements": "Plain language.",
+        "Context & Constraints": "Beginners.",
+        "Output Format": "One-page guide.",
+        "Summary": "Deliver the guide.",
+    }
+    amb_uncl_sections = {
+        "Objective": "Build a mobile learning app.",
+        "Key Requirements": "Offline support.",
+        "Context & Constraints": "Audience unspecified.",
+        "Output Format": "Structured brief.",
+        "Summary": "Outline the app.",
+    }
+    amb_clar_sections = {
+        **amb_uncl_sections,
+        "Context & Constraints": "Busy commuters on mobile.",
+        "Summary": "Outline the commuter app.",
+    }
+    client = FakeLocalOpenAIClient(
+        [
+            # Clear row: ONLY 2 calls (classify + expand_unclarified)
+            local_response(
+                {
+                    "domain_id": "generic",
+                    "domain_confidence": 0.9,
+                    "slot_check": {
+                        "audience_and_purpose": "stated: beginners",
+                        "desired_output_format": "stated: one-page guide",
+                    },
+                    "slot_info_gain_estimate": {},
+                }
+            ),
+            local_response({"sections": clear_sections}),
+            # Ambiguous row: 3 calls (classify + blind unclarified + clarify/expand)
+            local_response(
+                {
+                    "domain_id": "generic",
+                    "domain_confidence": 0.85,
+                    "slot_check": {
+                        "audience_and_purpose": "missing",
+                        "desired_output_format": "stated: brief",
+                    },
+                    "slot_info_gain_estimate": {"audience_and_purpose": 0.9},
+                }
+            ),
+            local_response({"sections": amb_uncl_sections}),
+            local_response(
+                {
+                    "clarifying_question": "Who is the primary audience?",
+                    "simulated_user_clarification": "Busy commuters.",
+                    "sections": amb_clar_sections,
+                }
+            ),
+        ]
+    )
+    output = tmp_path / "staged.jsonl"
+    summary = asyncio.run(
+        run_local_openai_staged_distillation(
+            [
+                input_record("clear-1", "generic", False),
+                input_record("amb-1", "generic", True),
+            ],
+            client,
+            schema_pack=SCHEMA_PACK,
+            output_path=output,
+            quarantine_path=tmp_path / "quarantine.jsonl",
+            usage_ledger_path=tmp_path / "usage.jsonl",
+            model="qwen3.5:4b",
+            model_digest=f"sha256:{'f' * 64}",
+            quantization="nvfp4",
+            max_output_tokens=4096,
+        )
+    )
+    rows = [json.loads(line) for line in output.read_text().splitlines() if line.strip()]
+
+    assert summary["processed_count"] == 2
+    assert summary["quarantined_count"] == 0
+    assert len(client.requests) == 5  # 2 for clear + 3 for ambiguous
+    clear_row, amb_row = rows
+    assert clear_row["is_ambiguous"] is False
+    assert clear_row["missing_high_impact_slots"] == []
+    assert clear_row["expansion_clarified"] == clear_row["expansion_unclarified"]
+    assert amb_row["is_ambiguous"] is True
+    assert amb_row["missing_high_impact_slots"] == ["audience_and_purpose"]
+    assert amb_row["expansion_clarified"] != amb_row["expansion_unclarified"]
+    for row in rows:
+        assert "slot_check" not in row
+        assert validate_distilled_record(row, SCHEMA_PACK) == []
+
+
 def test_local_openai_client_restricts_endpoint_to_loopback_and_sends_json_mode(monkeypatch):
     import ml.scripts.distill_teacher as distill_teacher
 

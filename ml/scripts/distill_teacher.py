@@ -48,6 +48,7 @@ DEFAULT_LOCAL_MAX_OUTPUT_TOKENS = 4096
 QWEN3_LICENSE = "Apache-2.0"
 PROMPT_VERSION = "teacher_distill_v1.2"
 QWEN3_PROMPT_VERSION = "teacher_distill_qwen3_v1.2"
+QWEN3_STAGED_PROMPT_VERSION = "teacher_distill_qwen3_staged_v2.0"
 USD_PER_MILLION_TOKENS = 1_000_000
 BATCH_PRICE_MULTIPLIER = 0.5
 MODEL_PRICES_USD_PER_MILLION = {
@@ -878,6 +879,589 @@ def _local_usage_counts(response: dict[str, Any]) -> tuple[int, int]:
     return prompt_tokens, completion_tokens
 
 
+def _build_staged_classify_prompt(schema_pack: dict[str, Any]) -> str:
+    lines = [
+        "You are the Eskay v3 classifier and slot auditor.",
+        "Return exactly one JSON object with keys: domain_id, domain_confidence, slot_check, slot_info_gain_estimate.",
+        "Pick the single best enabled domain_id from the list below.",
+        "In slot_check, include ONLY the exact high_impact_slots IDs of your chosen domain (never section names).",
+        'Map each slot ID to either "stated: <short quote from raw_input>" if raw_input addresses it, or "missing" if raw_input does NOT mention it.',
+        "In slot_info_gain_estimate, map each slot ID marked missing to an importance score from 0.0 to 1.0 (use {} if none are missing).",
+        "Do not invent quotes; if raw_input does not address a slot, mark it missing.",
+        "",
+        "Domains and their exact high_impact_slots:",
+    ]
+    for domain_id, domain in schema_pack["domains"].items():
+        if domain.get("enabled") is not True:
+            continue
+        lines.append(f"- {domain_id}: {domain.get('description', '')}")
+        for slot in domain.get("high_impact_slots", []):
+            lines.append(
+                f"  - {slot['slot_id']}: {slot.get('label', '')} ({slot.get('why_high_impact', '')})"
+            )
+    return "\n".join(lines)
+
+
+def _build_staged_expansion_prompt(
+    domain_id: str, schema_pack: dict[str, Any], *, clarified: bool
+) -> str:
+    domain = schema_pack["domains"][domain_id]
+    sections = domain["sections"]
+    section_lines = "\n".join(
+        f'- "{section["header_label"]}": {section.get("description", "")}'
+        for section in sections
+    )
+    if clarified:
+        return (
+            "You are the Eskay v3 clarifying-question and prompt-expansion assistant.\n"
+            f"Domain: {domain_id}\n"
+            "Return exactly one JSON object with keys: "
+            "clarifying_question, simulated_user_clarification, sections.\n"
+            "- clarifying_question: exactly ONE concise, natural, single-line question strictly about the target_missing_slot. "
+            "Never bundle separate slots with 'and' or 'or'. Never copy generic buyer/engine boilerplate.\n"
+            "- simulated_user_clarification: one plausible, specific answer to that question.\n"
+            "- sections: an object containing EVERY exact section key below with a non-empty, updated Markdown body "
+            "that explicitly incorporates simulated_user_clarification (must differ meaningfully from unclarified_expansion) "
+            "and does not contradict raw_input. Do not add markdown H1/H2 headers inside values.\n\n"
+            f"Required exact section keys (in order):\n{section_lines}"
+        )
+    return (
+        "You are the Eskay v3 structured prompt expander.\n"
+        f"Domain: {domain_id}\n"
+        "Return exactly one JSON object with one key: sections.\n"
+        "- sections: an object containing EVERY exact section key below with a concise, complete, non-empty body "
+        "derived strictly from raw_input alone. Label reasonable assumptions as assumptions. "
+        "Do not invent unstated platform, engine, stack, or buyer-persona facts. "
+        "Do not add markdown H1/H2 headers inside values.\n\n"
+        f"Required exact section keys (in order):\n{section_lines}"
+    )
+
+
+def _render_canonical_sections(
+    sections_obj: Any, domain_id: str, schema_pack: dict[str, Any]
+) -> tuple[str, list[str]]:
+    if not isinstance(sections_obj, dict):
+        return "", ["`sections` must be a JSON object mapping section labels to bodies."]
+    domain_sections = schema_pack["domains"][domain_id]["sections"]
+    ordered_labels = [section["header_label"] for section in domain_sections]
+    errors: list[str] = []
+    missing = [label for label in ordered_labels if label not in sections_obj]
+    if missing:
+        errors.append(f"Missing required section key(s): {', '.join(missing)}.")
+    parts: list[str] = []
+    for label in ordered_labels:
+        body = sections_obj.get(label)
+        if not isinstance(body, str) or not body.strip():
+            if label not in missing:
+                errors.append(f"Section `{label}` must be a non-empty string.")
+            continue
+        cleaned_lines: list[str] = []
+        for line in body.strip().splitlines():
+            stripped = line.strip()
+            if stripped == f"## {label}" or stripped == f"# {label}" or stripped == "#":
+                continue
+            cleaned_lines.append(line)
+        cleaned = "\n".join(cleaned_lines).strip()
+        if not cleaned:
+            errors.append(f"Section `{label}` is empty after removing redundant heading.")
+            continue
+        parts.append(f"## {label}\n{cleaned}")
+    if errors:
+        return "", errors
+    return "\n\n".join(parts), []
+
+
+def _parse_staged_classification(
+    payload: dict[str, Any], schema_pack: dict[str, Any]
+) -> tuple[Optional[dict[str, Any]], list[str]]:
+    domains = schema_pack["domains"]
+    domain_id = payload.get("domain_id")
+    if not isinstance(domain_id, str) or domain_id not in domains or not domains[domain_id].get("enabled"):
+        return None, [f"Invalid or disabled domain_id `{domain_id}`."]
+    confidence = payload.get("domain_confidence")
+    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
+        confidence = 0.8
+    slot_defs = domains[domain_id].get("high_impact_slots", [])
+    valid_slots = [slot["slot_id"] for slot in slot_defs]
+    slot_check = payload.get("slot_check")
+    if not isinstance(slot_check, dict):
+        return None, ["`slot_check` must be a JSON object covering the domain's high_impact_slots."]
+    if set(slot_check) != set(valid_slots):
+        return None, [
+            f"`slot_check` keys must exactly match {valid_slots}, got {sorted(slot_check)}."
+        ]
+    missing_slots: list[str] = []
+    errors: list[str] = []
+    for slot_id in valid_slots:
+        val = slot_check[slot_id]
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f"`slot_check[{slot_id}]` must be a non-empty string.")
+            continue
+        lowered = val.strip().lower()
+        if lowered == "missing" or lowered.startswith("missing:"):
+            missing_slots.append(slot_id)
+        elif lowered.startswith("stated"):
+            continue
+        else:
+            errors.append(
+                f"`slot_check[{slot_id}]` must start with 'stated:' or be 'missing', got {val!r}."
+            )
+    if errors:
+        return None, errors
+
+    raw_ig = payload.get("slot_info_gain_estimate")
+    if not isinstance(raw_ig, dict):
+        raw_ig = {}
+    info_gain: dict[str, float] = {}
+    for rank, slot_id in enumerate(missing_slots):
+        score = raw_ig.get(slot_id)
+        if isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= score <= 1:
+            info_gain[slot_id] = round(float(score), 4)
+        else:
+            # Deterministic descending fallback preserving schema slot priority order
+            info_gain[slot_id] = round(max(0.5, 0.9 - rank * 0.1), 4)
+    missing_slots.sort(key=lambda sid: info_gain[sid], reverse=True)
+    ordered_ig = {sid: info_gain[sid] for sid in missing_slots}
+    is_ambiguous = bool(missing_slots)
+    if is_ambiguous:
+        top_ig = ordered_ig[missing_slots[0]]
+        ambiguity_score = round(max(0.05, min(0.64, 1.0 - top_ig * 0.5)), 4)
+    else:
+        ambiguity_score = round(max(0.75, min(1.0, float(confidence))), 4)
+    return (
+        {
+            "domain_id": domain_id,
+            "domain_confidence": round(float(confidence), 4),
+            "missing_high_impact_slots": missing_slots,
+            "is_ambiguous": is_ambiguous,
+            "ambiguity_score": ambiguity_score,
+            "slot_info_gain_estimate": ordered_ig,
+        },
+        [],
+    )
+
+
+async def _call_local_json_stage(
+    client: Any,
+    *,
+    model: str,
+    system_prompt: str,
+    user_content: str,
+    max_output_tokens: int,
+    quarantine_path: Path,
+    usage_ledger_path: Path,
+    quarantine_provenance: dict[str, Any],
+    record_id: str,
+    stage_name: str,
+    parser: Any,
+    max_format_retries: int,
+    max_empty_response_retries: int,
+) -> tuple[Optional[Any], int, int]:
+    messages: list[dict[str, str]] = [{"role": "user", "content": user_content}]
+    input_tokens = 0
+    output_tokens = 0
+    empty_retries = 0
+    for format_attempt in range(max_format_retries + 1):
+        response_text: Optional[str] = None
+        used_in = 0
+        used_out = 0
+        while response_text is None:
+            try:
+                response = await client.create(
+                    model=model,
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    max_tokens=max_output_tokens,
+                )
+                used_in, used_out = _local_usage_counts(response)
+                response_text = _local_response_text(response)
+            except LocalOpenAIError as exc:
+                _append_jsonl(
+                    quarantine_path,
+                    {
+                        **quarantine_provenance,
+                        "id": record_id,
+                        "stage": stage_name,
+                        "reason": "local_api_error",
+                        "error": str(exc),
+                    },
+                )
+                raise
+            except ValueError as exc:
+                _append_jsonl(
+                    quarantine_path,
+                    {
+                        **quarantine_provenance,
+                        "id": record_id,
+                        "stage": stage_name,
+                        "reason": "invalid_local_response",
+                        "format_attempt": format_attempt + 1,
+                        "empty_response_retry": empty_retries,
+                        "errors": [str(exc)],
+                    },
+                )
+                if empty_retries < max_empty_response_retries:
+                    empty_retries += 1
+                    continue
+                break
+        if response_text is None:
+            return None, input_tokens, output_tokens
+
+        input_tokens += used_in
+        output_tokens += used_out
+        _append_jsonl(
+            usage_ledger_path,
+            {
+                **quarantine_provenance,
+                "request_id": uuid.uuid4().hex,
+                "id": record_id,
+                "stage": stage_name,
+                "format_attempt": format_attempt + 1,
+                "input_tokens": used_in,
+                "output_tokens": used_out,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+                "cost_usd": 0.0,
+            },
+        )
+        try:
+            parsed_json = parse_teacher_json(response_text)
+            value, errors = parser(parsed_json)
+        except (json.JSONDecodeError, ValueError) as exc:
+            value, errors = None, [str(exc)]
+        if not errors and value is not None:
+            return value, input_tokens, output_tokens
+
+        _append_jsonl(
+            quarantine_path,
+            {
+                **quarantine_provenance,
+                "id": record_id,
+                "stage": stage_name,
+                "reason": "invalid_teacher_response",
+                "format_attempt": format_attempt + 1,
+                "errors": errors,
+                "response": response_text,
+            },
+        )
+        if format_attempt < max_format_retries:
+            messages.extend(
+                [
+                    {"role": "assistant", "content": response_text},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Fix every validation error below and return only the required JSON object:\n"
+                            + json.dumps(errors, ensure_ascii=False)
+                        ),
+                    },
+                ]
+            )
+    return None, input_tokens, output_tokens
+
+
+async def run_local_openai_staged_distillation(
+    records: list[dict[str, Any]],
+    client: Any,
+    *,
+    schema_pack: dict[str, Any],
+    output_path: Path,
+    quarantine_path: Path,
+    usage_ledger_path: Path,
+    model: str,
+    model_digest: str,
+    quantization: str,
+    max_output_tokens: int,
+    limit: Optional[int] = None,
+    seed: int = 20261216,
+    max_format_retries: int = 1,
+    max_empty_response_retries: int = 2,
+) -> dict[str, Any]:
+    model_family = _local_qwen_model_family(model)
+    if model_family is None:
+        raise ValueError(
+            "The local_openai ESK-005 provider only accepts Qwen3 or Qwen3.5 Ollama models."
+        )
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", model_digest):
+        raise ValueError("A verified Ollama sha256 model digest is required.")
+    if not quantization.strip():
+        raise ValueError("Qwen3 quantization metadata must be provided.")
+    if max_output_tokens < 1 or max_format_retries < 0 or max_empty_response_retries < 0:
+        raise ValueError("max_output_tokens must be positive and retry counts cannot be negative.")
+    paths = (output_path.resolve(), quarantine_path.resolve(), usage_ledger_path.resolve())
+    if len(set(paths)) != len(paths):
+        raise ValueError("Qwen3 output, quarantine, and usage paths must be different files.")
+    if any("test_frozen" in path.name.casefold() for path in paths):
+        raise ValueError("Refusing to write Qwen3 distillation data to a test_frozen path.")
+
+    record_ids = [row.get("id") for row in records]
+    if any(not isinstance(record_id, str) or not record_id for record_id in record_ids):
+        raise ValueError("Every input record must have a non-empty id.")
+    if len(record_ids) != len(set(record_ids)):
+        raise ValueError("Input records contain duplicate IDs.")
+
+    selected = select_balanced_records(records, limit, seed)
+    completed, checkpoint_costs = _load_checkpoint(output_path, model)
+    for checkpoint_record in read_jsonl(output_path) if output_path.exists() else []:
+        if (
+            checkpoint_record.get("teacher_provider") != "local_openai"
+            or checkpoint_record.get("teacher_model_family") != model_family
+            or checkpoint_record.get("teacher_model_digest") != model_digest
+            or checkpoint_record.get("teacher_license") != QWEN3_LICENSE
+            or checkpoint_record.get("cost_usd") != 0.0
+        ):
+            raise ValueError(
+                f"Checkpoint record {checkpoint_record['id']!r} does not match the "
+                f"current {model_family} clean-room provenance."
+            )
+    unknown_checkpoint_ids = completed - set(record_ids)
+    if unknown_checkpoint_ids:
+        raise ValueError(
+            f"Checkpoint contains IDs absent from input: {sorted(unknown_checkpoint_ids)[:5]}"
+        )
+    spent, usage_by_record = _load_usage_spend(usage_ledger_path, checkpoint_costs)
+    if spent != 0:
+        raise ValueError("Qwen3 local usage ledger must have cost_usd=0 for every request.")
+
+    classify_prompt = _build_staged_classify_prompt(schema_pack)
+    started_at = time.perf_counter()
+    processed = 0
+    skipped = 0
+    quarantined = 0
+    quarantine_provenance = {
+        "teacher_provider": "local_openai",
+        "teacher_model": model,
+        "teacher_model_family": model_family,
+        "teacher_model_digest": model_digest,
+        "teacher_model_quantization": quantization,
+    }
+
+    for row in selected:
+        record_id = row["id"]
+        if record_id in completed:
+            skipped += 1
+            continue
+        if not isinstance(row.get("raw_input"), str) or not row["raw_input"].strip():
+            raise ValueError(f"Input record {record_id!r} has empty raw_input.")
+
+        previous_usage = usage_by_record.get(record_id, {})
+        input_tokens_total = int(previous_usage.get("input_tokens", 0))
+        output_tokens_total = int(previous_usage.get("output_tokens", 0))
+        record_started = time.perf_counter()
+
+        # Stage 1: classify domain & audit high_impact_slots
+        cls_data, in1, out1 = await _call_local_json_stage(
+            client,
+            model=model,
+            system_prompt=classify_prompt,
+            user_content=json.dumps(
+                {"record_id": record_id, "raw_input": row["raw_input"]},
+                ensure_ascii=False,
+            ),
+            max_output_tokens=min(512, max_output_tokens),
+            quarantine_path=quarantine_path,
+            usage_ledger_path=usage_ledger_path,
+            quarantine_provenance=quarantine_provenance,
+            record_id=record_id,
+            stage_name="classify",
+            parser=lambda obj: _parse_staged_classification(obj, schema_pack),
+            max_format_retries=max_format_retries,
+            max_empty_response_retries=max_empty_response_retries,
+        )
+        input_tokens_total += in1
+        output_tokens_total += out1
+        if cls_data is None:
+            quarantined += 1
+            continue
+
+        domain_id = cls_data["domain_id"]
+        # Stage 2: blind unclarified expansion (simulated answer does not exist yet!)
+        exp_uncl_prompt = _build_staged_expansion_prompt(
+            domain_id, schema_pack, clarified=False
+        )
+        exp_uncl, in2, out2 = await _call_local_json_stage(
+            client,
+            model=model,
+            system_prompt=exp_uncl_prompt,
+            user_content=json.dumps(
+                {"raw_input": row["raw_input"], "domain_id": domain_id},
+                ensure_ascii=False,
+            ),
+            max_output_tokens=min(1536, max_output_tokens),
+            quarantine_path=quarantine_path,
+            usage_ledger_path=usage_ledger_path,
+            quarantine_provenance=quarantine_provenance,
+            record_id=record_id,
+            stage_name="expand_unclarified",
+            parser=lambda obj, d=domain_id: (
+                (lambda md, errs: (md if not errs else None, errs))(
+                    *_render_canonical_sections(obj.get("sections"), d, schema_pack)
+                )
+            ),
+            max_format_retries=max_format_retries,
+            max_empty_response_retries=max_empty_response_retries,
+        )
+        input_tokens_total += in2
+        output_tokens_total += out2
+        if exp_uncl is None:
+            quarantined += 1
+            continue
+
+        clarifying_question: Optional[str] = None
+        simulated_answer: Optional[str] = None
+        exp_clar = exp_uncl
+
+        # Stage 3: only for ambiguous records
+        if cls_data["is_ambiguous"]:
+            top_slot_id = cls_data["missing_high_impact_slots"][0]
+            slot_meta = next(
+                s
+                for s in schema_pack["domains"][domain_id]["high_impact_slots"]
+                if s["slot_id"] == top_slot_id
+            )
+            exp_clar_prompt = _build_staged_expansion_prompt(
+                domain_id, schema_pack, clarified=True
+            )
+
+            def _parse_stage3(
+                obj: dict[str, Any], d: str = domain_id, unclar: str = exp_uncl
+            ) -> tuple[Optional[dict[str, Any]], list[str]]:
+                errors: list[str] = []
+                q = obj.get("clarifying_question")
+                a = obj.get("simulated_user_clarification")
+                if not isinstance(q, str) or not q.strip():
+                    errors.append("`clarifying_question` must be a non-empty string.")
+                if not isinstance(a, str) or not a.strip():
+                    errors.append("`simulated_user_clarification` must be a non-empty string.")
+                rendered, sec_errors = _render_canonical_sections(
+                    obj.get("sections"), d, schema_pack
+                )
+                errors.extend(sec_errors)
+                if not errors and rendered == unclar:
+                    errors.append("Clarified expansion must differ from unclarified expansion.")
+                if not errors:
+                    candidate = {
+                        **cls_data,
+                        "id": record_id,
+                        "raw_input": row["raw_input"],
+                        "clarifying_question": q.strip(),
+                        "simulated_user_clarification": a.strip(),
+                        "expansion_unclarified": unclar,
+                        "expansion_clarified": rendered,
+                    }
+                    errors.extend(validate_distilled_record(candidate, schema_pack))
+                if errors:
+                    return None, errors
+                return {
+                    "clarifying_question": q.strip(),
+                    "simulated_user_clarification": a.strip(),
+                    "expansion_clarified": rendered,
+                }, []
+
+            s3_data, in3, out3 = await _call_local_json_stage(
+                client,
+                model=model,
+                system_prompt=exp_clar_prompt,
+                user_content=json.dumps(
+                    {
+                        "raw_input": row["raw_input"],
+                        "target_missing_slot": {
+                            "slot_id": top_slot_id,
+                            "label": slot_meta.get("label", ""),
+                            "why_high_impact": slot_meta.get("why_high_impact", ""),
+                        },
+                        "other_missing_slots_do_not_ask": cls_data["missing_high_impact_slots"][1:],
+                        "unclarified_expansion": exp_uncl,
+                    },
+                    ensure_ascii=False,
+                ),
+                max_output_tokens=min(1800, max_output_tokens),
+                quarantine_path=quarantine_path,
+                usage_ledger_path=usage_ledger_path,
+                quarantine_provenance=quarantine_provenance,
+                record_id=record_id,
+                stage_name="clarify_and_expand",
+                parser=_parse_stage3,
+                max_format_retries=max_format_retries,
+                max_empty_response_retries=max_empty_response_retries,
+            )
+            input_tokens_total += in3
+            output_tokens_total += out3
+            if s3_data is None:
+                quarantined += 1
+                continue
+            clarifying_question = s3_data["clarifying_question"]
+            simulated_answer = s3_data["simulated_user_clarification"]
+            exp_clar = s3_data["expansion_clarified"]
+
+        result = {
+            **cls_data,
+            "id": record_id,
+            "raw_input": row["raw_input"],
+            "clarifying_question": clarifying_question,
+            "simulated_user_clarification": simulated_answer,
+            "expansion_unclarified": exp_uncl,
+            "expansion_clarified": exp_clar,
+            "source_domain_id": row.get("domain_id"),
+            "source_id": row.get("source_id"),
+            "license": row.get("license"),
+            "teacher_provider": "local_openai",
+            "teacher_model": model,
+            "teacher_model_family": model_family,
+            "teacher_model_digest": model_digest,
+            "teacher_model_quantization": quantization,
+            "teacher_license": QWEN3_LICENSE,
+            "teacher_license_url": f"https://ollama.com/library/{model}",
+            "prompt_version": QWEN3_STAGED_PROMPT_VERSION,
+            "usage": {
+                "input_tokens": input_tokens_total,
+                "output_tokens": output_tokens_total,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+            },
+            "cost_usd": 0.0,
+            "latency_seconds": round(time.perf_counter() - record_started, 4),
+        }
+        validation_errors = validate_distilled_record(result, schema_pack)
+        if validation_errors:
+            _append_jsonl(
+                quarantine_path,
+                {
+                    **quarantine_provenance,
+                    "id": record_id,
+                    "stage": "final_validate",
+                    "reason": "invalid_teacher_response",
+                    "errors": validation_errors,
+                },
+            )
+            quarantined += 1
+            continue
+        _append_jsonl(output_path, result)
+        completed.add(record_id)
+        processed += 1
+
+    elapsed = time.perf_counter() - started_at
+    return {
+        "selected_count": len(selected),
+        "processed_count": processed,
+        "skipped_completed_count": skipped,
+        "quarantined_count": quarantined,
+        "actual_cost_usd": 0.0,
+        "elapsed_seconds": round(elapsed, 3),
+        "seconds_per_processed_record": (
+            round(elapsed / processed, 3) if processed else None
+        ),
+        "remaining_count": len(selected) - processed - skipped,
+        "all_selected_complete": processed + skipped == len(selected),
+        "checkpoint": str(output_path),
+        "quarantine": str(quarantine_path),
+        "model": model,
+        "model_digest": model_digest,
+        "provider": "local_openai",
+        "local_mode": "staged",
+    }
+
+
 async def run_local_openai_distillation(
     records: list[dict[str, Any]],
     client: Any,
@@ -1380,32 +1964,41 @@ async def _run_cli(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError(f"No records found in {args.input}.")
         client = LocalOpenAIClient(args.base_url, args.local_timeout_seconds)
         model_digest = await client.get_model_digest(model)
-        return await run_local_openai_distillation(
-            records,
-            client,
-            schema_pack=schema_pack,
-            system_prompt=system_prompt,
-            output_path=args.output
+        common_kwargs = {
+            "schema_pack": schema_pack,
+            "output_path": args.output
             or (DEFAULT_QWEN35_OUTPUT if model_family == "Qwen3.5" else DEFAULT_QWEN3_OUTPUT),
-            quarantine_path=args.quarantine
+            "quarantine_path": args.quarantine
             or (
                 DEFAULT_QWEN35_QUARANTINE
                 if model_family == "Qwen3.5"
                 else DEFAULT_QWEN3_QUARANTINE
             ),
-            usage_ledger_path=args.usage_ledger
+            "usage_ledger_path": args.usage_ledger
             or (
                 DEFAULT_QWEN35_USAGE_LEDGER
                 if model_family == "Qwen3.5"
                 else DEFAULT_QWEN3_USAGE_LEDGER
             ),
-            model=model,
-            model_digest=model_digest,
-            quantization=args.quantization,
-            max_output_tokens=args.local_max_output_tokens,
-            limit=args.limit,
-            seed=args.seed,
-            max_format_retries=args.format_retries,
+            "model": model,
+            "model_digest": model_digest,
+            "quantization": args.quantization,
+            "max_output_tokens": args.local_max_output_tokens,
+            "limit": args.limit,
+            "seed": args.seed,
+            "max_format_retries": args.format_retries,
+        }
+        if args.local_mode == "staged":
+            return await run_local_openai_staged_distillation(
+                records,
+                client,
+                **common_kwargs,
+            )
+        return await run_local_openai_distillation(
+            records,
+            client,
+            system_prompt=system_prompt,
+            **common_kwargs,
         )
 
     model = args.model or DEFAULT_MODEL
@@ -1488,6 +2081,12 @@ def main() -> int:
         "--local-max-output-tokens",
         type=int,
         default=DEFAULT_LOCAL_MAX_OUTPUT_TOKENS,
+    )
+    parser.add_argument(
+        "--local-mode",
+        choices=("single", "staged"),
+        default="staged",
+        help="For local_openai: staged splits classify/expand/clarify and derives bookkeeping in Python.",
     )
     parser.add_argument("--quantization", default="Q4_K_M")
     parser.add_argument("--limit", type=int, help="Process a balanced subset, e.g. --limit 300 for the pilot.")
