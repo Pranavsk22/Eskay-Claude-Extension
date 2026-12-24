@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eskay — On-Device Prompt Expander</title>
+  <link rel="stylesheet" href="styles/panel.css">
+</head>
+<body>
+  <div class="ek-panel-shell">
+    <header class="ek-panel-header">
+      <div class="ek-brand">
+        <img class="ek-brand-icon" src="icons/icon48.png" alt="Eskay icon" width="24" height="24">
+        <div class="ek-brand-text">
+          <h1 class="ek-brand-title">Eskay</h1>
+          <span class="ek-brand-subtitle">Prompt Expander</span>
+        </div>
+      </div>
+      <div class="ek-header-actions">
+        <span class="ek-status-badge" aria-label="Operating mode">On-Device</span>
+        <button
+          id="ek-settings-toggle"
+          class="ek-icon-btn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="ek-settings-drawer"
+          title="Settings"
+        >Settings</button>
+      </div>
+    </header>
+
+    <section id="ek-settings-drawer" class="ek-surface-card ek-settings-drawer" aria-label="Settings" hidden>
+      <div class="ek-settings-header">
+        <h2 class="ek-section-heading">Settings</h2>
+        <span class="ek-meta-chip">Preview Shell</span>
+      </div>
+      <div class="ek-settings-row">
+        <div class="ek-settings-copy">
+          <span class="ek-settings-title">Full-Power Mode (Hosted Fallback)</span>
+          <span class="ek-settings-desc">Opt-in Claude HTTPS fallback. Unavailable until ESK-017.</span>
+        </div>
+        <input type="checkbox" id="ek-setting-full-power" disabled aria-label="Full-Power Mode placeholder">
+      </div>
+      <div class="ek-settings-row">
+        <div class="ek-settings-copy">
+          <span class="ek-settings-title">Personalization State</span>
+          <span class="ek-settings-desc">On-device adaptation reset control. Wired in ESK-016.</span>
+        </div>
+        <button id="ek-setting-reset-personalization" class="ek-btn ek-btn-secondary ek-btn-sm" type="button" disabled>Reset</button>
+      </div>
+    </section>
+
+    <main id="eskay-panel-main" class="ek-panel-main">
+      <div id="ek-global-error" class="ek-notice ek-notice-error" role="alert" hidden></div>
+
+      <section class="ek-surface-card ek-composer-card" aria-labelledby="ek-composer-heading">
+        <div class="ek-card-header-row">
+          <h2 id="ek-composer-heading" class="ek-section-heading">Prompt Idea</h2>
+          <span class="ek-shortcut-hint">Ctrl/Cmd + Enter</span>
+        </div>
+
+        <div id="ek-draft-banner" class="ek-draft-banner" hidden>
+          <span class="ek-draft-text">Saved draft available</span>
+          <div class="ek-draft-actions">
+            <button id="ek-restore-draft-btn" class="ek-link-btn" type="button">Restore</button>
+            <button id="ek-discard-draft-btn" class="ek-link-btn ek-link-danger" type="button">Discard</button>
+          </div>
+        </div>
+
+        <label class="ek-sr-only" for="ek-prompt-input">Describe your rough prompt idea</label>
+        <textarea
+          id="ek-prompt-input"
+          class="ek-prompt-input"
+          rows="4"
+          autocomplete="off"
+          spellcheck="true"
+          placeholder="Describe your rough idea (e.g., high graphics dragon game inspired by Avatar, Na'vi riding an Ikran, fighting Sky People)..."
+        ></textarea>
+
+        <div class="ek-composer-meta">
+          <span id="ek-char-counter" class="ek-char-counter" aria-live="polite">0 / 1,000</span>
+          <button id="ek-save-draft-btn" class="ek-link-btn" type="button" disabled>Save Draft</button>
+        </div>
+
+        <div id="ek-input-notice" class="ek-notice ek-notice-warning" role="alert" aria-live="polite" hidden></div>
+
+        <div class="ek-composer-actions">
+          <button id="ek-expand-btn" class="ek-btn ek-btn-primary" type="button" disabled>Expand Prompt</button>
+        </div>
+      </section>
+
+      <section id="ek-loading-section" class="ek-surface-card ek-loading-card" aria-busy="true" aria-label="Expanding prompt" hidden>
+        <div class="ek-skeleton ek-skeleton-title"></div>
+        <div class="ek-skeleton ek-skeleton-line"></div>
+        <div class="ek-skeleton ek-skeleton-line ek-skeleton-short"></div>
+        <div class="ek-skeleton ek-skeleton-title"></div>
+        <div class="ek-skeleton ek-skeleton-line"></div>
+      </section>
+
+      <section id="ek-clarify-section" class="ek-surface-card ek-clarify-card" aria-labelledby="ek-clarify-heading" hidden>
+        <div class="ek-card-header-row">
+          <h2 id="ek-clarify-heading" class="ek-section-heading">One Quick Question</h2>
+          <span id="ek-clarify-domain-pill" class="ek-domain-pill" aria-label="Detected domain for clarification"></span>
+        </div>
+        <p id="ek-clarify-slot-hint" class="ek-clarify-slot-hint" hidden></p>
+        <p id="ek-clarify-question" class="ek-clarify-question"></p>
+
+        <label class="ek-sr-only" for="ek-clarify-answer">Your answer to the clarifying question</label>
+        <textarea
+          id="ek-clarify-answer"
+          class="ek-prompt-input ek-clarify-answer"
+          rows="2"
+          autocomplete="off"
+          spellcheck="true"
+          placeholder="Type your answer (Ctrl/Cmd + Enter to expand)..."
+        ></textarea>
+
+        <div id="ek-clarify-error" class="ek-notice ek-notice-error" role="alert" hidden></div>
+
+        <div class="ek-clarify-actions">
+          <button id="ek-clarify-submit-btn" class="ek-btn ek-btn-primary ek-btn-sm" type="button">Answer &amp; Expand</button>
+          <button id="ek-clarify-skip-btn" class="ek-btn ek-btn-secondary ek-btn-sm" type="button">Skip (Use Defaults)</button>
+          <button id="ek-clarify-dismiss-btn" class="ek-link-btn ek-link-danger" type="button">Dismiss</button>
+        </div>
+      </section>
+
+      <section id="ek-output-section" class="ek-output-section" aria-labelledby="ek-output-heading" hidden>
+        <div class="ek-surface-card ek-output-toolbar">
+          <div class="ek-output-summary">
+            <h2 id="ek-output-heading" class="ek-section-heading">Structured Prompt</h2>
+            <div class="ek-pill-group">
+              <span id="ek-domain-pill" class="ek-domain-pill" aria-label="Detected domain"></span>
+              <span id="ek-domain-mode-chip" class="ek-meta-chip" hidden></span>
+              <span id="ek-backend-pill" class="ek-meta-chip">Mock</span>
+            </div>
+            <div class="ek-domain-override-row">
+              <label class="ek-override-label" for="ek-domain-override">Schema</label>
+              <select id="ek-domain-override" class="ek-domain-select" aria-label="Override domain schema">
+                <option value="auto">Auto-detect</option>
+              </select>
+            </div>
+          </div>
+          <div class="ek-output-actions">
+            <button id="ek-regenerate-btn" class="ek-btn ek-btn-secondary ek-btn-sm" type="button">Regenerate</button>
+            <button id="ek-copy-btn" class="ek-btn ek-btn-primary ek-btn-sm" type="button">Copy</button>
+            <button id="ek-export-btn" class="ek-btn ek-btn-secondary ek-btn-sm" type="button">Export .md</button>
+          </div>
+        </div>
+
+        <div id="ek-schema-warning" class="ek-notice ek-notice-warning" role="alert" hidden></div>
+        <div id="ek-sections-container" class="ek-sections-container"></div>
+      </section>
+    </main>
+
+    <div id="ek-toast" class="ek-toast" role="status" aria-live="polite" hidden></div>
+
+    <footer class="ek-panel-footer">
+      <span>Local-only default &middot; Works offline &middot; Mock adapter active</span>
+      <span id="ek-version-meta" class="ek-version-meta"></span>
+    </footer>
+  </div>
+
+  <script src="schemas/schema_validator.js"></script>
+  <script src="src/mockInferenceAdapter.js"></script>
+  <script src="src/schemaSelector.js"></script>
+  <script src="src/ambiguityGate.js"></script>
+  <script src="src/panelCore.js"></script>
+  <script src="src/panel.js"></script>
+</body>
+</html>

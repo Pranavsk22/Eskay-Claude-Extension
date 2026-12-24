@@ -1,48 +1,30 @@
 {
   "manifest_version": 3,
-  "name": "Eskay",
-  "version": "1.0",
-  "description": "Real-time token counter, usage dashboard, and prompt optimizer for Claude.ai",
+  "name": "Eskay — On-Device Prompt Expander",
+  "version": "3.0.0",
+  "description": "Standalone, local-first prompt expander with an ambiguity gate and schema-guided structured output.",
   "permissions": [
-    "storage"
+    "storage",
+    "sidePanel",
+    "clipboardWrite"
   ],
-  "host_permissions": [
-    "https://claude.ai/*"
-  ],
-  "content_scripts": [
-    {
-      "matches": [
-        "https://claude.ai/*"
-      ],
-      "js": [
-        "src/o200k_base.js",
-        "src/tokenizer.js",
-        "memory/schema.js",
-        "memory/vectorStore.js",
-        "memory/consolidate.js",
-        "src/optimizer.js",
-        "src/contextExporter.js",
-        "src/trajectoryVisualizer.js",
-        "src/usageTracker.js",
-        "src/ui.js",
-        "src/content.js"
-      ],
-      "css": [
-        "styles/toolbar.css"
-      ],
-      "run_at": "document_start"
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "Eskay — On-Device Prompt Expander",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
     }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "src/inject.js"
-      ],
-      "matches": [
-        "https://claude.ai/*"
-      ]
-    }
-  ],
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
