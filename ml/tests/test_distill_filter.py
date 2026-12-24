@@ -606,6 +606,126 @@ def test_local_openai_canonicalizes_exact_configured_h1_section_headings(
     assert checkpoint["expansion_unclarified"].startswith("## ")
 
 
+def test_local_openai_canonicalizes_objective_heading_quirks_without_weakening_creative_plural(
+    tmp_path: Path,
+):
+    from ml.scripts.distill_teacher import _canonicalize_configured_section_heading_levels
+
+    marketing_payload = {
+        "domain_id": "marketing_content",
+        "expansion_unclarified": (
+            "#\n"
+            "# Objectives\n"
+            "Goal.\n\n"
+            "## Audience\n"
+            "Readers.\n\n"
+            "## Key Message\n"
+            "Message.\n\n"
+            "## Tone/Style\n"
+            "Direct.\n\n"
+            "## Channel Constraints\n"
+            "Poster.\n\n"
+            "## Summary\n"
+            "Done.\n"
+        ),
+        "expansion_clarified": (
+            "#\n"
+            "Objective\n"
+            "Goal.\n\n"
+            "## Audience\n"
+            "Readers.\n\n"
+            "## Key Message\n"
+            "Message.\n\n"
+            "## Tone/Style\n"
+            "Direct.\n\n"
+            "## Channel Constraints\n"
+            "Poster.\n\n"
+            "## Summary\n"
+            "Done.\n"
+        ),
+    }
+    _canonicalize_configured_section_heading_levels(marketing_payload, SCHEMA_PACK)
+    assert marketing_payload["expansion_unclarified"].startswith("## Objective\nGoal.")
+    assert marketing_payload["expansion_clarified"].startswith("## Objective\nGoal.")
+
+    # creative_concept configures `Objectives` plural and must stay plural.
+    creative_payload = {
+        "domain_id": "creative_concept",
+        "expansion_unclarified": "## Objectives\nBuild.\n\n```\n#\nObjective\n```\n",
+        "expansion_clarified": "## Objectives\nBuild.\n",
+    }
+    _canonicalize_configured_section_heading_levels(creative_payload, SCHEMA_PACK)
+    assert creative_payload["expansion_unclarified"].startswith("## Objectives\nBuild.")
+    assert "```\n#\nObjective\n```" in creative_payload["expansion_unclarified"]
+
+
+def test_load_system_prompt_strips_slot_examples_when_requested():
+    from ml.scripts.distill_teacher import DEFAULT_PROMPT, load_system_prompt
+
+    full_prompt = load_system_prompt(DEFAULT_PROMPT, SCHEMA_PACK)
+    assert "B2B SaaS buyers" in full_prompt
+    assert "fallback_question" in full_prompt
+    assert "default_assumption" in full_prompt
+
+    local_prompt = load_system_prompt(
+        DEFAULT_PROMPT, SCHEMA_PACK, strip_slot_examples=True
+    )
+    assert "fallback_question" not in local_prompt
+    assert "default_assumption" not in local_prompt
+    assert "B2B SaaS buyers" not in local_prompt
+    assert "Unreal Engine 5" not in local_prompt
+    assert "target_audience_persona" in local_prompt
+    assert "why_high_impact" in local_prompt
+    assert "Do not include generic boilerplate example lists" in local_prompt
+
+
+def test_local_openai_retries_empty_response_without_consuming_format_retry(
+    tmp_path: Path,
+):
+    valid = teacher_payload(ambiguous=False)
+    invalid_title = dict(valid)
+    invalid_title["expansion_unclarified"] = (
+        "# Creative / Technical Concept Brief\n" + valid["expansion_unclarified"]
+    )
+    invalid_title["expansion_clarified"] = (
+        "# Creative / Technical Concept Brief\n" + valid["expansion_clarified"]
+    )
+    empty_response = {
+        "choices": [{"message": {"content": ""}}],
+        "usage": {"prompt_tokens": 100, "completion_tokens": 0},
+    }
+    output = tmp_path / "distilled.jsonl"
+    quarantine = tmp_path / "quarantine.jsonl"
+    client = FakeLocalOpenAIClient(
+        [empty_response, local_response(invalid_title), local_response(valid)]
+    )
+
+    summary = asyncio.run(
+        run_local_openai_distillation(
+            [input_record("empty-then-fixable", "creative_concept", False)],
+            client,
+            schema_pack=SCHEMA_PACK,
+            system_prompt="Fixed Qwen3.5 teacher prefix.",
+            output_path=output,
+            quarantine_path=quarantine,
+            usage_ledger_path=tmp_path / "usage.jsonl",
+            model="qwen3.5:4b",
+            model_digest=f"sha256:{'d' * 64}",
+            quantization="nvfp4",
+            max_output_tokens=4096,
+        )
+    )
+
+    assert summary["processed_count"] == 1
+    assert summary["quarantined_count"] == 0
+    assert len(client.requests) == 3
+    q_rows = [json.loads(line) for line in quarantine.read_text().splitlines() if line.strip()]
+    assert [row["reason"] for row in q_rows] == [
+        "invalid_local_response",
+        "invalid_teacher_response",
+    ]
+
+
 def test_local_openai_client_restricts_endpoint_to_loopback_and_sends_json_mode(monkeypatch):
     import ml.scripts.distill_teacher as distill_teacher
 
@@ -650,6 +770,7 @@ def test_local_openai_client_restricts_endpoint_to_loopback_and_sends_json_mode(
     )
     body = json.loads(requests[1].data.decode("utf-8"))
     assert body["response_format"] == {"type": "json_object"}
+    assert body["reasoning_effort"] == "none"
     assert body["messages"][0] == {"role": "system", "content": "Fixed prefix"}
     assert body["messages"][1]["content"].endswith("/no_think")
 

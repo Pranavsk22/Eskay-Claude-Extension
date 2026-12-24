@@ -47,7 +47,7 @@ DEFAULT_LOCAL_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_LOCAL_MAX_OUTPUT_TOKENS = 4096
 QWEN3_LICENSE = "Apache-2.0"
 PROMPT_VERSION = "teacher_distill_v1.2"
-QWEN3_PROMPT_VERSION = "teacher_distill_qwen3_v1.0"
+QWEN3_PROMPT_VERSION = "teacher_distill_qwen3_v1.1"
 USD_PER_MILLION_TOKENS = 1_000_000
 BATCH_PRICE_MULTIPLIER = 0.5
 MODEL_PRICES_USD_PER_MILLION = {
@@ -151,6 +151,7 @@ class LocalOpenAIClient:
             ],
             "max_tokens": max_tokens,
             "temperature": 0.1,
+            "reasoning_effort": "none",
             "response_format": {"type": "json_object"},
             "stream": False,
         }
@@ -183,7 +184,12 @@ def load_api_key(env_path: Path = DEFAULT_ENV) -> str:
     raise ValueError(f"ANTHROPIC_API_KEY was not found in {env_path}.")
 
 
-def load_system_prompt(prompt_path: Path, schema_pack: dict[str, Any]) -> str:
+def load_system_prompt(
+    prompt_path: Path,
+    schema_pack: dict[str, Any],
+    *,
+    strip_slot_examples: bool = False,
+) -> str:
     template = prompt_path.read_text(encoding="utf-8")
     marker = "{{DOMAINS_JSON}}"
     if template.count(marker) != 1:
@@ -193,6 +199,21 @@ def load_system_prompt(prompt_path: Path, schema_pack: dict[str, Any]) -> str:
         for domain_id, domain in schema_pack["domains"].items()
         if domain.get("enabled") is True
     }
+    if strip_slot_examples:
+        enabled_domains = {
+            domain_id: {
+                **domain,
+                "high_impact_slots": [
+                    {
+                        key: value
+                        for key, value in slot.items()
+                        if key not in {"fallback_question", "default_assumption"}
+                    }
+                    for slot in domain.get("high_impact_slots", [])
+                ],
+            }
+            for domain_id, domain in enabled_domains.items()
+        }
     return template.replace(marker, json.dumps(enabled_domains, ensure_ascii=False, indent=2))
 
 
@@ -786,21 +807,55 @@ def _canonicalize_configured_section_heading_levels(
         for section in sections
         if isinstance(section, dict) and isinstance(section.get("header_label"), str)
     }
+    allow_objectives_singular = "Objective" in labels and "Objectives" not in labels
+
+    def _canonical_label(candidate: str) -> Optional[str]:
+        if candidate in labels:
+            return candidate
+        if allow_objectives_singular and candidate == "Objectives":
+            return "Objective"
+        return None
 
     for field in ("expansion_unclarified", "expansion_clarified"):
         expansion = payload.get(field)
         if not isinstance(expansion, str):
             continue
+        raw_lines = expansion.splitlines(keepends=True)
         normalized_lines: list[str] = []
+        seen_headings: set[str] = set()
         in_code_fence = False
-        for line in expansion.splitlines(keepends=True):
+        for index, line in enumerate(raw_lines):
             if line.lstrip().startswith(("```", "~~~")):
                 in_code_fence = not in_code_fence
                 normalized_lines.append(line)
                 continue
             content = line.rstrip("\r\n")
-            if not in_code_fence and content.startswith("# ") and content[2:] in labels:
-                line = f"## {content[2:]}{line[len(content):]}"
+            stripped = content.strip()
+            if not in_code_fence:
+                if stripped == "#":
+                    next_non_empty = ""
+                    for later_line in raw_lines[index + 1 :]:
+                        later_stripped = later_line.strip()
+                        if later_stripped:
+                            next_non_empty = later_stripped
+                            break
+                    if next_non_empty.startswith(("## ", "# ")):
+                        candidate = next_non_empty.lstrip("#").strip()
+                    else:
+                        candidate = next_non_empty
+                    if _canonical_label(candidate) is not None:
+                        continue
+                if content.startswith(("## ", "# ")):
+                    raw_label = content.split(" ", 1)[1]
+                    canonical = _canonical_label(raw_label)
+                    if canonical is not None:
+                        line = f"## {canonical}{line[len(content):]}"
+                        seen_headings.add(canonical)
+                else:
+                    canonical = _canonical_label(content)
+                    if canonical is not None and canonical not in seen_headings:
+                        line = f"## {canonical}{line[len(content):]}"
+                        seen_headings.add(canonical)
             normalized_lines.append(line)
         payload[field] = "".join(normalized_lines)
 
@@ -839,6 +894,7 @@ async def run_local_openai_distillation(
     limit: Optional[int] = None,
     seed: int = 20261216,
     max_format_retries: int = 1,
+    max_empty_response_retries: int = 2,
 ) -> dict[str, Any]:
     model_family = _local_qwen_model_family(model)
     if model_family is None:
@@ -849,8 +905,10 @@ async def run_local_openai_distillation(
         raise ValueError("A verified Ollama sha256 model digest is required.")
     if not quantization.strip():
         raise ValueError("Qwen3 quantization metadata must be provided.")
-    if max_output_tokens < 1 or max_format_retries < 0:
-        raise ValueError("max_output_tokens must be positive and format retries cannot be negative.")
+    if max_output_tokens < 1 or max_format_retries < 0 or max_empty_response_retries < 0:
+        raise ValueError(
+            "max_output_tokens must be positive and retry counts cannot be negative."
+        )
     paths = (output_path.resolve(), quarantine_path.resolve(), usage_ledger_path.resolve())
     if len(set(paths)) != len(paths):
         raise ValueError("Qwen3 output, quarantine, and usage paths must be different files.")
@@ -918,49 +976,49 @@ async def run_local_openai_distillation(
         record_started = time.perf_counter()
         completed_record = False
 
+        empty_response_retries_used = 0
         for format_attempt in range(max_format_retries + 1):
-            try:
-                response = await client.create(
-                    model=model,
-                    system_prompt=system_prompt,
-                    messages=messages,
-                    max_tokens=max_output_tokens,
-                )
-                used_input, used_output = _local_usage_counts(response)
-                response_text = _local_response_text(response)
-            except LocalOpenAIError as exc:
-                _append_jsonl(
-                    quarantine_path,
-                    {
-                        **quarantine_provenance,
-                        "id": record_id,
-                        "reason": "local_api_error",
-                        "error": str(exc),
-                    },
-                )
-                raise
-            except ValueError as exc:
-                _append_jsonl(
-                    quarantine_path,
-                    {
-                        **quarantine_provenance,
-                        "id": record_id,
-                        "reason": "invalid_local_response",
-                        "format_attempt": format_attempt + 1,
-                        "errors": [str(exc)],
-                    },
-                )
-                if format_attempt < max_format_retries:
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                "Your previous response contained no usable JSON message content. "
-                                "Return only the required JSON object.\n/no_think"
-                            ),
-                        }
+            response_text: Optional[str] = None
+            used_input = 0
+            used_output = 0
+            while response_text is None:
+                try:
+                    response = await client.create(
+                        model=model,
+                        system_prompt=system_prompt,
+                        messages=messages,
+                        max_tokens=max_output_tokens,
                     )
-                    continue
+                    used_input, used_output = _local_usage_counts(response)
+                    response_text = _local_response_text(response)
+                except LocalOpenAIError as exc:
+                    _append_jsonl(
+                        quarantine_path,
+                        {
+                            **quarantine_provenance,
+                            "id": record_id,
+                            "reason": "local_api_error",
+                            "error": str(exc),
+                        },
+                    )
+                    raise
+                except ValueError as exc:
+                    _append_jsonl(
+                        quarantine_path,
+                        {
+                            **quarantine_provenance,
+                            "id": record_id,
+                            "reason": "invalid_local_response",
+                            "format_attempt": format_attempt + 1,
+                            "empty_response_retry": empty_response_retries_used,
+                            "errors": [str(exc)],
+                        },
+                    )
+                    if empty_response_retries_used < max_empty_response_retries:
+                        empty_response_retries_used += 1
+                        continue
+                    break
+            if response_text is None:
                 break
 
             input_tokens_total += used_input
@@ -1309,7 +1367,9 @@ async def _run_cli(args: argparse.Namespace) -> dict[str, Any]:
                 "paths so its provenance stays separate from Qwen3."
             )
         schema_pack = load_schema_pack(args.schema)
-        system_prompt = load_system_prompt(args.prompt, schema_pack)
+        system_prompt = load_system_prompt(
+            args.prompt, schema_pack, strip_slot_examples=True
+        )
         records = load_distillation_records(
             args.input,
             args.dev_input,
