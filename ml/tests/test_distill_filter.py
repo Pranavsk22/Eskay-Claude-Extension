@@ -726,6 +726,37 @@ def test_local_openai_retries_empty_response_without_consuming_format_retry(
     ]
 
 
+def test_local_openai_strips_slot_check_scratchpad_before_saving(tmp_path: Path):
+    payload = teacher_payload(ambiguous=False)
+    payload["slot_check"] = {
+        "target_platform_engine": "stated: Godot",
+        "tone_visual_style": "stated: quiet and minimal",
+        "experience_scope_mode": "stated: single-user release",
+    }
+    output = tmp_path / "distilled.jsonl"
+
+    summary = asyncio.run(
+        run_local_openai_distillation(
+            [input_record("slot-check-strip", "creative_concept", False)],
+            FakeLocalOpenAIClient([local_response(payload)]),
+            schema_pack=SCHEMA_PACK,
+            system_prompt="Fixed Qwen3.5 teacher prefix.",
+            output_path=output,
+            quarantine_path=tmp_path / "quarantine.jsonl",
+            usage_ledger_path=tmp_path / "usage.jsonl",
+            model="qwen3.5:4b",
+            model_digest=f"sha256:{'e' * 64}",
+            quantization="nvfp4",
+            max_output_tokens=4096,
+        )
+    )
+    saved = json.loads(output.read_text().strip())
+
+    assert summary["processed_count"] == 1
+    assert "slot_check" not in saved
+    assert validate_distilled_record(saved, SCHEMA_PACK) == []
+
+
 def test_local_openai_client_restricts_endpoint_to_loopback_and_sends_json_mode(monkeypatch):
     import ml.scripts.distill_teacher as distill_teacher
 

@@ -47,7 +47,7 @@ DEFAULT_LOCAL_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_LOCAL_MAX_OUTPUT_TOKENS = 4096
 QWEN3_LICENSE = "Apache-2.0"
 PROMPT_VERSION = "teacher_distill_v1.2"
-QWEN3_PROMPT_VERSION = "teacher_distill_qwen3_v1.1"
+QWEN3_PROMPT_VERSION = "teacher_distill_qwen3_v1.2"
 USD_PER_MILLION_TOKENS = 1_000_000
 BATCH_PRICE_MULTIPLIER = 0.5
 MODEL_PRICES_USD_PER_MILLION = {
@@ -1053,6 +1053,7 @@ async def run_local_openai_distillation(
             validation_errors: list[str]
             try:
                 teacher_payload = parse_teacher_json(response_text)
+                teacher_payload.pop("slot_check", None)
                 _canonicalize_configured_section_heading_levels(
                     teacher_payload, schema_pack
                 )
