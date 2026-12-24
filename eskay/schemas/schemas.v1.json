@@ -1,0 +1,439 @@
+{
+  "schema_pack_version": "1.0.0",
+  "product_version": "3.0.0",
+  "frozen": true,
+  "canonical_format": {
+    "header_prefix": "## ",
+    "header_suffix": "",
+    "section_separator": "\n\n",
+    "heading_level": 2,
+    "allow_trailing_colon": false,
+    "allow_bold_headers": false,
+    "notes": "Canonical expansions emit exact Markdown H2 headers (`## <header_label>`) in declared order, separated by blank lines. Code fences (```...```) inside section bodies must not be interpreted as section headers."
+  },
+  "global_defaults": {
+    "max_input_chars": 1000,
+    "max_clarifying_questions": 1,
+    "domain_confidence_threshold": 0.55,
+    "ambiguity_threshold": 0.65,
+    "multi_domain_tie_epsilon": 0.03,
+    "multi_domain_tie_break_order": [
+      "software_requirements",
+      "creative_concept",
+      "marketing_content",
+      "research_framing",
+      "generic"
+    ],
+    "fallback_domain_id": "generic",
+    "threshold_rationale": {
+      "domain_confidence_threshold": "If top domain softmax/confidence < 0.55, route to generic schema rather than risking wrong domain specialization (FR-SCH-2).",
+      "ambiguity_threshold": "If calibrated confidence that all high-impact slots are inferable < 0.65, surface exactly one highest-IG clarifying question (FR-AMB-2, FR-AMB-5). Tuned empirically in Phase 5/6.",
+      "multi_domain_tie_break": "When two enabled non-fallback domains score >= domain_confidence_threshold within multi_domain_tie_epsilon (0.03), apply multi_domain_tie_break_order; if confidence remains ambiguous or low, fall back to generic."
+    }
+  },
+  "domains": {
+    "creative_concept": {
+      "schema_id": "creative_concept",
+      "display_name": "Creative / Technical Concept Brief",
+      "version": "1.0.0",
+      "enabled": true,
+      "optional": false,
+      "is_fallback": false,
+      "description": "Structured expansion for game concepts, interactive apps, hardware/software product visions, and creative-technical prototypes (e.g., the Avatar Ikran dragon game reference example).",
+      "domain_confidence_threshold": 0.55,
+      "ambiguity_threshold": 0.65,
+      "sections": [
+        {
+          "id": "objectives",
+          "header_label": "Objectives",
+          "description": "Primary product/creative goals, core fantasy, and success outcomes.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "core_features",
+          "header_label": "Core Features",
+          "description": "Key gameplay mechanics, interactive capabilities, systems, and user-facing features.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.25
+        },
+        {
+          "id": "visual_technical_direction",
+          "header_label": "Visual/Technical Direction",
+          "description": "Target platform, engine/architecture, art/visual fidelity, physics/rendering, and technical requirements.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.25
+        },
+        {
+          "id": "ux_considerations",
+          "header_label": "UX Considerations",
+          "description": "Controls, responsiveness, camera/navigation feel, accessibility, and onboarding.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "reasoning",
+          "header_label": "Reasoning",
+          "description": "Key design trade-offs, technical justifications, and explicit assumptions.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.12
+        },
+        {
+          "id": "summary",
+          "header_label": "Summary",
+          "description": "Concise synthesis and actionable next-step prompt framing for the target LLM.",
+          "min_lines": 1,
+          "default_verbosity": "concise",
+          "token_budget_weight": 0.08
+        }
+      ],
+      "high_impact_slots": [
+        {
+          "slot_id": "target_platform_engine",
+          "label": "Target Platform & Engine/Tech Stack",
+          "affected_sections": ["visual_technical_direction", "ux_considerations"],
+          "why_high_impact": "Determines rendering capabilities, input ergonomics, performance constraints, and code/architecture guidance.",
+          "default_assumption": "PC desktop target using a modern 3D engine (e.g., Unreal Engine 5) with controller and keyboard/mouse support",
+          "fallback_question": "Are you targeting a specific platform and engine or tech stack (e.g., PC with Unreal Engine 5, or mobile with Unity)?"
+        },
+        {
+          "slot_id": "tone_visual_style",
+          "label": "Tone & Visual Realism Level",
+          "affected_sections": ["objectives", "visual_technical_direction"],
+          "why_high_impact": "Separates photorealistic AAA art pipelines from stylized/arcade direction and shifts narrative mood.",
+          "default_assumption": "High-fidelity semi-realistic cinematic presentation with vibrant atmospheric lighting",
+          "fallback_question": "What visual style and tone are you aiming for (e.g., photorealistic cinematic action vs. stylized arcade adventure)?"
+        },
+        {
+          "slot_id": "experience_scope_mode",
+          "label": "Experience Scope & Play/Usage Mode",
+          "affected_sections": ["core_features", "reasoning"],
+          "why_high_impact": "Defines whether the brief scopes a focused single-player vertical slice or a multiplayer/open-world production.",
+          "default_assumption": "Focused single-player prototype / vertical slice emphasizing core mechanics",
+          "fallback_question": "Should this focus on a single-player prototype/vertical slice or a larger multiplayer/open-world experience?"
+        }
+      ]
+    },
+    "software_requirements": {
+      "schema_id": "software_requirements",
+      "display_name": "Software Requirement-Style Brief",
+      "version": "1.0.0",
+      "enabled": true,
+      "optional": false,
+      "is_fallback": false,
+      "description": "Structured expansion for backend/frontend engineering specs, APIs, system architectures, and software feature briefs.",
+      "domain_confidence_threshold": 0.55,
+      "ambiguity_threshold": 0.65,
+      "sections": [
+        {
+          "id": "problem_statement",
+          "header_label": "Problem Statement",
+          "description": "Operational pain point, system context, and user/business goal.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "scope",
+          "header_label": "Scope",
+          "description": "Explicit in-scope deliverables and out-of-scope boundaries.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "functional_requirements",
+          "header_label": "Functional Requirements",
+          "description": "Concrete behaviors, endpoints, workflows, and user/system interactions.",
+          "min_lines": 1,
+          "default_verbosity": "detailed",
+          "token_budget_weight": 0.30
+        },
+        {
+          "id": "non_functional_requirements",
+          "header_label": "Non-Functional Requirements",
+          "description": "Latency, throughput, security, privacy, reliability, and observability targets.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.18
+        },
+        {
+          "id": "constraints",
+          "header_label": "Constraints",
+          "description": "Language, framework, storage, budget, compliance, and deployment restrictions.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.12
+        },
+        {
+          "id": "summary",
+          "header_label": "Summary",
+          "description": "Implementation priorities and concise summary of expectations.",
+          "min_lines": 1,
+          "default_verbosity": "concise",
+          "token_budget_weight": 0.10
+        }
+      ],
+      "high_impact_slots": [
+        {
+          "slot_id": "tech_stack_runtime",
+          "label": "Preferred Tech Stack & Runtime Environment",
+          "affected_sections": ["functional_requirements", "constraints"],
+          "why_high_impact": "Dictates idioms, libraries, database patterns, and deployment topology.",
+          "default_assumption": "Modern mainstream stack (e.g., TypeScript/Node.js or Python FastAPI with PostgreSQL) deployed as a containerized service",
+          "fallback_question": "Which language, framework, or deployment environment should this system use (or should I propose a standard stack)?"
+        },
+        {
+          "slot_id": "scale_latency_sla",
+          "label": "Scale, Latency & Reliability Targets",
+          "affected_sections": ["non_functional_requirements", "scope"],
+          "why_high_impact": "Changes architecture fundamentally between a single-user tool and a high-concurrency distributed service.",
+          "default_assumption": "Moderate production traffic with sub-500ms p95 API latency and standard TLS/auth security",
+          "fallback_question": "What expected user scale, latency targets, or uptime requirements should the architecture support?"
+        },
+        {
+          "slot_id": "auth_data_constraints",
+          "label": "Data Sensitivity, Auth & Compliance Constraints",
+          "affected_sections": ["non_functional_requirements", "constraints"],
+          "why_high_impact": "Determines authentication flows, PII handling, encryption, and storage boundaries.",
+          "default_assumption": "Standard role-based authentication with encrypted transport and zero PII logging",
+          "fallback_question": "Are there specific authentication, data privacy, or compliance requirements to enforce?"
+        }
+      ]
+    },
+    "marketing_content": {
+      "schema_id": "marketing_content",
+      "display_name": "Marketing / Content Brief",
+      "version": "1.0.0",
+      "enabled": true,
+      "optional": false,
+      "is_fallback": false,
+      "description": "Structured expansion for product launches, campaign messaging, landing pages, social copy, and content strategies.",
+      "domain_confidence_threshold": 0.55,
+      "ambiguity_threshold": 0.65,
+      "sections": [
+        {
+          "id": "objective",
+          "header_label": "Objective",
+          "description": "Campaign or content goal and measurable conversion outcome.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "audience",
+          "header_label": "Audience",
+          "description": "Target buyer/reader persona, pain points, and awareness level.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.20
+        },
+        {
+          "id": "key_message",
+          "header_label": "Key Message",
+          "description": "Core value proposition, differentiators, proof points, and call-to-action.",
+          "min_lines": 1,
+          "default_verbosity": "detailed",
+          "token_budget_weight": 0.28
+        },
+        {
+          "id": "tone_style",
+          "header_label": "Tone/Style",
+          "description": "Brand voice, emotional register, stylistic dos and don'ts.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.14
+        },
+        {
+          "id": "channel_constraints",
+          "header_label": "Channel Constraints",
+          "description": "Platform format, length caps, SEO/hashtag rules, and visual/CTA placement.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.13
+        },
+        {
+          "id": "summary",
+          "header_label": "Summary",
+          "description": "Concise deliverable checklist and copy execution directive.",
+          "min_lines": 1,
+          "default_verbosity": "concise",
+          "token_budget_weight": 0.10
+        }
+      ],
+      "high_impact_slots": [
+        {
+          "slot_id": "target_audience_persona",
+          "label": "Target Audience / Buyer Segment",
+          "affected_sections": ["audience", "key_message"],
+          "why_high_impact": "Changes vocabulary, pain-point framing, and proof points dramatically across B2B, developer, or consumer audiences.",
+          "default_assumption": "Tech-savvy early adopters and builders evaluating practical productivity tools",
+          "fallback_question": "Who is the exact target audience for this campaign or content (e.g., B2B SaaS buyers, developers, Gen-Z consumers)?"
+        },
+        {
+          "slot_id": "distribution_channel",
+          "label": "Primary Channel & Deliverable Format",
+          "affected_sections": ["channel_constraints", "summary"],
+          "why_high_impact": "Determines length, hook style, formatting structure, and CTA mechanics (e.g., LinkedIn post vs. landing page vs. email).",
+          "default_assumption": "Product launch landing page hero section paired with a concise social announcement post",
+          "fallback_question": "Which channel or format is this for (e.g., landing page copy, LinkedIn thread, email sequence, or short-form video script)?"
+        },
+        {
+          "slot_id": "brand_voice_cta",
+          "label": "Brand Voice & Desired Call-to-Action",
+          "affected_sections": ["tone_style", "key_message"],
+          "why_high_impact": "Prevents generic hype copy by anchoring tone and conversion action.",
+          "default_assumption": "Clear, confident, benefit-led voice with a direct sign-up or try-now CTA",
+          "fallback_question": "What brand tone and primary call-to-action should the copy drive toward?"
+        }
+      ]
+    },
+    "research_framing": {
+      "schema_id": "research_framing",
+      "display_name": "Research / Technical Inquiry Framing",
+      "version": "1.0.0",
+      "enabled": true,
+      "optional": true,
+      "is_fallback": false,
+      "description": "Optional schema for structuring technical R&D investigations, experimental hypotheses, benchmark plans, and literature synthesis.",
+      "domain_confidence_threshold": 0.58,
+      "ambiguity_threshold": 0.65,
+      "sections": [
+        {
+          "id": "motivation",
+          "header_label": "Motivation",
+          "description": "Gap in current practice or knowledge and why solving it matters.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.18
+        },
+        {
+          "id": "research_question",
+          "header_label": "Research Question",
+          "description": "Falsifiable hypotheses or concrete investigative questions.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.22
+        },
+        {
+          "id": "related_work_pointers",
+          "header_label": "Related Work Pointers",
+          "description": "Relevant methods, baseline techniques, and differentiation criteria.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.18
+        },
+        {
+          "id": "proposed_approach",
+          "header_label": "Proposed Approach",
+          "description": "Methodology, experimental design, variables, and controls.",
+          "min_lines": 1,
+          "default_verbosity": "detailed",
+          "token_budget_weight": 0.22
+        },
+        {
+          "id": "evaluation_plan",
+          "header_label": "Evaluation Plan",
+          "description": "Datasets, baselines, quantitative metrics, statistical tests, and validity checks.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.20
+        }
+      ],
+      "high_impact_slots": [
+        {
+          "slot_id": "hypothesis_baselines",
+          "label": "Core Hypothesis & Baselines",
+          "affected_sections": ["research_question", "evaluation_plan"],
+          "why_high_impact": "Without explicit baselines and testable claims, technical investigations produce vague literature summaries.",
+          "default_assumption": "Compare proposed method against strongest standard baseline on held-out benchmark examples",
+          "fallback_question": "What specific hypothesis are you testing or what baseline method should this be compared against?"
+        },
+        {
+          "slot_id": "evaluation_metrics_dataset",
+          "label": "Evaluation Dataset & Success Metrics",
+          "affected_sections": ["evaluation_plan", "proposed_approach"],
+          "why_high_impact": "Defines whether success is measured by human judgment, downstream task accuracy, latency, or statistical tests.",
+          "default_assumption": "Standard held-out domain benchmark measuring task accuracy and efficiency metrics",
+          "fallback_question": "Which dataset, benchmark, or success metrics will be used to validate the approach?"
+        }
+      ]
+    },
+    "generic": {
+      "schema_id": "generic",
+      "display_name": "General Structured Prompt (Fallback)",
+      "version": "1.0.0",
+      "enabled": true,
+      "optional": false,
+      "is_fallback": true,
+      "description": "Domain-agnostic fallback schema triggered whenever the domain classifier confidence falls below domain_confidence_threshold (FR-SCH-2).",
+      "domain_confidence_threshold": 0.0,
+      "ambiguity_threshold": 0.65,
+      "sections": [
+        {
+          "id": "objective",
+          "header_label": "Objective",
+          "description": "Clear statement of what the user wants the target LLM to accomplish.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.20
+        },
+        {
+          "id": "key_requirements",
+          "header_label": "Key Requirements",
+          "description": "Specific sub-tasks, details, ingredients, or deliverables required in the answer.",
+          "min_lines": 1,
+          "default_verbosity": "detailed",
+          "token_budget_weight": 0.30
+        },
+        {
+          "id": "context_constraints",
+          "header_label": "Context & Constraints",
+          "description": "Audience, domain assumptions, boundaries, and things to avoid.",
+          "min_lines": 1,
+          "default_verbosity": "normal",
+          "token_budget_weight": 0.22
+        },
+        {
+          "id": "output_format",
+          "header_label": "Output Format",
+          "description": "Desired structure, tone, length, and presentation of the downstream response.",
+          "min_lines": 1,
+          "default_verbosity": "concise",
+          "token_budget_weight": 0.15
+        },
+        {
+          "id": "summary",
+          "header_label": "Summary",
+          "description": "Concise final instruction anchor reinforcing user intent.",
+          "min_lines": 1,
+          "default_verbosity": "concise",
+          "token_budget_weight": 0.13
+        }
+      ],
+      "high_impact_slots": [
+        {
+          "slot_id": "audience_and_purpose",
+          "label": "Intended Audience & End Use",
+          "affected_sections": ["objective", "context_constraints"],
+          "why_high_impact": "Clarifies depth, terminology, and practical framing when no specialized domain matched.",
+          "default_assumption": "General informed reader seeking a practical, immediately usable answer",
+          "fallback_question": "Who is this output intended for and how do you plan to use it?"
+        },
+        {
+          "slot_id": "desired_output_format",
+          "label": "Preferred Format & Depth",
+          "affected_sections": ["output_format", "key_requirements"],
+          "why_high_impact": "Determines whether the downstream LLM returns a concise checklist, detailed walkthrough, table, or ready-to-paste draft.",
+          "default_assumption": "Clear, structured response with bulleted key points and concrete examples",
+          "fallback_question": "What format and level of detail do you prefer (e.g., concise bullets, step-by-step guide, or full draft)?"
+        }
+      ]
+    }
+  }
+}

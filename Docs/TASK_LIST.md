@@ -79,9 +79,9 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | 8 | `ESK-008` | Fine-Tune Schema-Guided Student Expansion Model on M5 Pro | Sandosh | `sandosh` | Phase 3 | `ESK-007` | `TODO` | — |
 | 9 | `ESK-009` | Implement Constrained Decoding Spec & Schema vs. Free-Text Ablation | Sandosh | `sandosh` | Phase 3 | `ESK-008` | `TODO` | — |
 | 10 | `ESK-010` | Export ONNX Models, Apply INT8 Quantization & Publish Model Bundle | Sandosh | `sandosh` | Phase 4A | `ESK-009` | `TODO` | — |
-| 11 | `ESK-011` | Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP | Hitesh | `hitesh` | Phase 4B | `ESK-002` | `TODO` | — |
-| 12 | `ESK-012` | Build Extension UI, Input Validator & Editable Structured Output | Hitesh | `hitesh` | Phase 4B | `ESK-011` | `TODO` | — |
-| 13 | `ESK-013` | Implement Domain Schema Selector & Ambiguity Gate UI Flow | Hitesh | `hitesh` | Phase 4B | `ESK-012` | `TODO` | — |
+| 11 | `ESK-011` | Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP | Hitesh | `hitesh` | Phase 4B | `ESK-002` | `IN PROGRESS` | — |
+| 12 | `ESK-012` | Build Extension UI, Input Validator & Editable Structured Output | Hitesh | `hitesh` | Phase 4B | `ESK-011` | `IN PROGRESS` | — |
+| 13 | `ESK-013` | Implement Domain Schema Selector & Ambiguity Gate UI Flow | Hitesh | `hitesh` | Phase 4B | `ESK-012` | `IN PROGRESS` | — |
 | 14 | `ESK-014` | Integrate ONNX Runtime Web Inference & Client Tokenizer | Hitesh | `hitesh` | Phase 4B | `ESK-010`, `ESK-013` | `TODO` | — |
 | 15 | `ESK-015` | Implement JS Constrained Decoding & Latency Instrumentation | Hitesh | `hitesh` | Phase 4B | `ESK-014` | `TODO` | — |
 | 16 | `ESK-016` | Implement On-Device Personalization Engine & Settings Reset | Hitesh | `hitesh` | Phase 5 | `ESK-013` | `TODO` | — |
@@ -625,7 +625,7 @@ As the ML lead, I want to export all trained student components to ONNX, apply I
 ---
 
 ### ESK-011: Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP
-- [ ] **Status:** `TODO`
+- [ ] **Status:** `IN PROGRESS`
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Extension Architecture & MV3 Refactor
@@ -646,11 +646,11 @@ As a browser extension developer, I want Eskay v3 packaged as a standalone Manif
 - Create `eskay/panel.html` and `eskay/styles/panel.css` matching Eskay's dark/light CSS token system.
 
 #### Subtasks
-- [ ] Update `eskay/manifest.json` for MV3 Side Panel / Action Popup, minimal permissions, and `wasm-unsafe-eval` CSP.
-- [ ] Sync `schemas/schemas.v1.json` into `eskay/schemas/schemas.v1.json` via a reproducible sync check so schemas never drift.
-- [ ] Create `eskay/panel.html`, `eskay/src/background.js`, and `eskay/styles/panel.css` layout skeleton.
-- [ ] Verify extension loads cleanly via `chrome://extensions/` (Developer Mode) on Chrome and Edge with zero console/CSP errors.
-- [ ] Verify existing baseline unit tests (`test/`) still run or update legacy path pointers cleanly without regressions.
+- [x] Update `eskay/manifest.json` for MV3 Side Panel / Action Popup, minimal permissions, and `wasm-unsafe-eval` CSP.
+- [x] Sync `schemas/schemas.v1.json` into `eskay/schemas/schemas.v1.json` via a reproducible sync check so schemas never drift.
+- [x] Create `eskay/panel.html`, `eskay/src/background.js`, and `eskay/styles/panel.css` layout skeleton.
+- [x] Verify extension loads cleanly via `chrome://extensions/` (Developer Mode) on Chrome and Edge with zero console/CSP errors.
+- [x] Verify existing baseline unit tests (`test/`) still run or update legacy path pointers cleanly without regressions.
 
 #### Acceptance Criteria
 - Extension loads cleanly in Chromium MV3 (`chrome://extensions/` and `edge://extensions/`) with zero manifest warnings or CSP violations.
@@ -666,14 +666,14 @@ As a browser extension developer, I want Eskay v3 packaged as a standalone Manif
 - `TC-011-2`: Manual/headless load test confirms `panel.html` mounts with 0 uncaught console errors.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] Manifest validation and smoke load tests pass.
+- [x] All subtasks checked off.
+- [x] Manifest validation and smoke load tests pass.
 - [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
 
 ---
 
 ### ESK-012: Build Extension UI, Input Validator & Editable Structured Output
-- [ ] **Status:** `TODO`
+- [ ] **Status:** `IN PROGRESS`
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Core Extension UI
@@ -701,11 +701,11 @@ As an end user, I want a clean extension UI to type my rough idea (with characte
 - Wire UI temporarily to `eskay/src/mockInferenceAdapter.js` (from `ESK-002`) so full visual UX works immediately!
 
 #### Subtasks
-- [ ] Implement input composer with configurable character limit validation, paste truncation warning, and transient session handling (`FR-INP-1..3`).
-- [ ] Implement domain indicator pill + structured section card renderer with inline editing and auto-resize (`FR-EXP-3`, `NFR-USE-2`).
-- [ ] Implement **Regenerate**, **Copy to Clipboard** (clean assembled Markdown), and **Export `.md`** actions (`FR-EXP-4..5`).
-- [ ] Add section edit-tracking hook emitting events `{ sectionId, beforeLength, afterLength, editRatio }` for `ESK-016`.
-- [ ] Build settings drawer UI layout and loading/skeleton state during model inference.
+- [x] Implement input composer with configurable character limit validation, paste truncation warning, and transient session handling (`FR-INP-1..3`).
+- [x] Implement domain indicator pill + structured section card renderer with inline editing and auto-resize (`FR-EXP-3`, `NFR-USE-2`).
+- [x] Implement **Regenerate**, **Copy to Clipboard** (clean assembled Markdown), and **Export `.md`** actions (`FR-EXP-4..5`).
+- [x] Add section edit-tracking hook emitting events `{ sectionId, beforeLength, afterLength, editRatio }` for `ESK-016`.
+- [x] Build settings drawer UI layout and loading/skeleton state during model inference.
 
 #### Acceptance Criteria
 - Inputs `<= 1,000` chars submit cleanly; inputs `> 1,000` chars show clear warning/rejection or controlled truncation notice (`FR-INP-2`).
@@ -724,14 +724,14 @@ As an end user, I want a clean extension UI to type my rough idea (with characte
 - `TC-012-3`: Regenerate state test confirms regenerating clears/updates output cleanly while preserving current input.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] UI unit tests pass; live interactive walk-through verified in browser with mock adapter.
+- [x] All subtasks checked off.
+- [x] UI unit tests pass; live interactive walk-through verified in browser with mock adapter.
 - [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
 
 ---
 
 ### ESK-013: Implement Domain Schema Selector & Ambiguity Gate UI Flow
-- [ ] **Status:** `TODO`
+- [ ] **Status:** `IN PROGRESS`
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Ambiguity Gate UX & Domain Routing
@@ -756,11 +756,11 @@ As an end user with a rough idea, I want Eskay to automatically detect the right
   - Ensure **at most 1 question** is ever asked per expansion request (`SRS §1.5`, `NFR-USE-1`).
 
 #### Subtasks
-- [ ] Implement `eskay/src/schemaSelector.js` loading versioned `schemas.v1.json`, handling threshold-based `generic` fallback, and exposing manual domain override.
-- [ ] Implement `eskay/src/ambiguityGate.js` evaluating confidence scores against versioned threshold and enforcing the strict max-1-question state machine.
-- [ ] Build Clarifying Question UI card with **Answer & Expand**, **Skip (Use Defaults)**, and **Dismiss** controls.
-- [ ] Emit local gate telemetry events (`asked`, `answered`, `skipped`, `bypassed_clear`) to the event bus for `ESK-016`.
-- [ ] Write unit tests (`test/gate-ui-logic-test.js`) covering boundary scores, skip flow, and generic fallback.
+- [x] Implement `eskay/src/schemaSelector.js` loading versioned `schemas.v1.json`, handling threshold-based `generic` fallback, and exposing manual domain override.
+- [x] Implement `eskay/src/ambiguityGate.js` evaluating confidence scores against versioned threshold and enforcing the strict max-1-question state machine.
+- [x] Build Clarifying Question UI card with **Answer & Expand**, **Skip (Use Defaults)**, and **Dismiss** controls.
+- [x] Emit local gate telemetry events (`asked`, `answered`, `skipped`, `bypassed_clear`) to the event bus for `ESK-016`.
+- [x] Write unit tests (`test/gate-ui-logic-test.js`) covering boundary scores, skip flow, and generic fallback.
 
 #### Acceptance Criteria
 - Ambiguous input below threshold triggers exactly 1 question card; clear input at/above threshold proceeds directly to expansion.
@@ -779,8 +779,8 @@ As an end user with a rough idea, I want Eskay to automatically detect the right
 - `TC-013-3`: Max-1-question invariant test confirms state machine cannot enter a second clarification turn for the same request.
 
 #### Definition of Done
-- [ ] All subtasks checked off.
-- [ ] `node test/gate-ui-logic-test.js` passes 100%.
+- [x] All subtasks checked off.
+- [x] `node test/gate-ui-logic-test.js` passes 100%.
 - [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
 
 ---

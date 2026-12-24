@@ -1,0 +1,712 @@
+/* panel.css - Responsive dark/light token system for Eskay v3 Side Panel & popup fallback.
+ * Follows the OS prefers-color-scheme preference automatically with zero external assets.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Shared Eskay brand tokens (aligned with toolbar.css lineage) */
+  --ek-orange: #E8721C;
+  --ek-orange-hover: #D26111;
+  --ek-violet: #7C3AED;
+  --ek-amber: #D97706;
+  --ek-red: #DC2626;
+  --ek-emerald: #10B981;
+
+  /* Light theme defaults */
+  --ek-bg: #F9FAFB;
+  --ek-surface: #FFFFFF;
+  --ek-surface-muted: #F3F4F6;
+  --ek-border: rgba(17, 24, 39, 0.12);
+  --ek-border-strong: rgba(17, 24, 39, 0.22);
+  --ek-text: #111827;
+  --ek-text-muted: #4B5563;
+  --ek-badge-bg: rgba(16, 185, 129, 0.12);
+  --ek-badge-border: rgba(16, 185, 129, 0.30);
+  --ek-badge-text: #047857;
+  --ek-domain-bg: rgba(124, 58, 237, 0.10);
+  --ek-domain-border: rgba(124, 58, 237, 0.28);
+  --ek-domain-text: #5B21B6;
+  --ek-warn-bg: rgba(245, 158, 11, 0.12);
+  --ek-warn-border: rgba(217, 119, 6, 0.35);
+  --ek-warn-text: #92400E;
+  --ek-err-bg: rgba(239, 68, 68, 0.10);
+  --ek-err-border: rgba(220, 38, 38, 0.32);
+  --ek-err-text: #991B1B;
+  --ek-skeleton: rgba(17, 24, 39, 0.08);
+  --ek-skeleton-shine: rgba(17, 24, 39, 0.14);
+  --ek-shadow: 0 2px 10px rgba(17, 24, 39, 0.06);
+
+  --ek-radius-sm: 6px;
+  --ek-radius-md: 10px;
+  --ek-radius-lg: 12px;
+  --ek-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ek-orange-hover: #F28533;
+    --ek-amber: #F59E0B;
+    --ek-red: #EF4444;
+    --ek-bg: #141413;
+    --ek-surface: rgba(26, 26, 25, 0.96);
+    --ek-surface-muted: rgba(255, 255, 255, 0.04);
+    --ek-border: rgba(255, 255, 255, 0.10);
+    --ek-border-strong: rgba(255, 255, 255, 0.22);
+    --ek-text: #E5E7EB;
+    --ek-text-muted: #9CA3AF;
+    --ek-badge-bg: rgba(16, 185, 129, 0.16);
+    --ek-badge-border: rgba(16, 185, 129, 0.38);
+    --ek-badge-text: #34D399;
+    --ek-domain-bg: rgba(124, 58, 237, 0.20);
+    --ek-domain-border: rgba(167, 139, 250, 0.38);
+    --ek-domain-text: #DDD6FE;
+    --ek-warn-bg: rgba(245, 158, 11, 0.14);
+    --ek-warn-border: rgba(245, 158, 11, 0.38);
+    --ek-warn-text: #FCD34D;
+    --ek-err-bg: rgba(239, 68, 68, 0.16);
+    --ek-err-border: rgba(239, 68, 68, 0.38);
+    --ek-err-text: #FCA5A5;
+    --ek-skeleton: rgba(255, 255, 255, 0.06);
+    --ek-skeleton-shine: rgba(255, 255, 255, 0.12);
+    --ek-shadow: 0 4px 18px rgba(0, 0, 0, 0.30);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--ek-bg);
+  color: var(--ek-text);
+  font-family: var(--ek-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.ek-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ek-panel-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  padding: 12px;
+  gap: 10px;
+}
+
+.ek-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background-color: var(--ek-surface);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-lg);
+  box-shadow: var(--ek-shadow);
+}
+
+.ek-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ek-brand-icon {
+  flex-shrink: 0;
+  border-radius: var(--ek-radius-sm);
+}
+
+.ek-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ek-brand-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.ek-brand-subtitle {
+  font-size: 11px;
+  color: var(--ek-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ek-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ek-status-badge {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ek-badge-text);
+  background-color: var(--ek-badge-bg);
+  border: 1px solid var(--ek-badge-border);
+  border-radius: 999px;
+}
+
+.ek-icon-btn {
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ek-text-muted);
+  background-color: var(--ek-surface-muted);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-sm);
+  cursor: pointer;
+}
+
+.ek-icon-btn:hover {
+  color: var(--ek-text);
+  border-color: var(--ek-border-strong);
+}
+
+.ek-panel-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ek-surface-card {
+  padding: 12px;
+  background-color: var(--ek-surface);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-lg);
+  box-shadow: var(--ek-shadow);
+  min-width: 0;
+}
+
+.ek-section-heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ek-text);
+}
+
+.ek-card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ek-shortcut-hint {
+  font-size: 11px;
+  color: var(--ek-text-muted);
+}
+
+.ek-draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  background-color: var(--ek-surface-muted);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-sm);
+}
+
+.ek-draft-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ek-prompt-input,
+.ek-section-editor {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ek-text);
+  background-color: var(--ek-surface-muted);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-md);
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.ek-prompt-input:focus,
+.ek-section-editor:focus {
+  outline: 2px solid var(--ek-orange);
+  outline-offset: 1px;
+  border-color: var(--ek-orange);
+}
+
+.ek-prompt-input[aria-invalid="true"] {
+  border-color: var(--ek-red);
+}
+
+.ek-composer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ek-char-counter {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ek-text-muted);
+}
+
+.ek-char-counter.is-over {
+  color: var(--ek-red);
+  font-weight: 600;
+}
+
+.ek-char-counter.is-near {
+  color: var(--ek-amber);
+  font-weight: 600;
+}
+
+.ek-composer-actions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ek-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--ek-radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.ek-btn-sm {
+  padding: 5px 10px;
+  font-size: 11px;
+  border-radius: var(--ek-radius-sm);
+}
+
+.ek-btn-primary {
+  background-color: var(--ek-orange);
+  color: #FFFFFF;
+}
+
+.ek-btn-primary:hover:not(:disabled) {
+  background-color: var(--ek-orange-hover);
+}
+
+.ek-btn-secondary {
+  background-color: var(--ek-surface-muted);
+  border-color: var(--ek-border);
+  color: var(--ek-text);
+}
+
+.ek-btn-secondary:hover:not(:disabled) {
+  border-color: var(--ek-border-strong);
+}
+
+.ek-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.ek-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ek-orange);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ek-link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.ek-link-btn:disabled {
+  color: var(--ek-text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ek-link-danger {
+  color: var(--ek-red);
+}
+
+.ek-notice {
+  margin-top: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  border-radius: var(--ek-radius-sm);
+  border: 1px solid;
+  word-break: break-word;
+}
+
+.ek-panel-main > .ek-notice {
+  margin-top: 0;
+}
+
+.ek-notice-warning {
+  color: var(--ek-warn-text);
+  background-color: var(--ek-warn-bg);
+  border-color: var(--ek-warn-border);
+}
+
+.ek-notice-error {
+  color: var(--ek-err-text);
+  background-color: var(--ek-err-bg);
+  border-color: var(--ek-err-border);
+}
+
+/* Settings Drawer Shell */
+.ek-settings-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 3px solid var(--ek-violet);
+}
+
+.ek-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ek-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ek-border);
+}
+
+.ek-settings-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ek-settings-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ek-settings-desc {
+  font-size: 11px;
+  color: var(--ek-text-muted);
+}
+
+.ek-meta-chip {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ek-text-muted);
+  background-color: var(--ek-surface-muted);
+  border: 1px solid var(--ek-border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Loading Skeleton */
+.ek-loading-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ek-skeleton {
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--ek-skeleton) 25%, var(--ek-skeleton-shine) 50%, var(--ek-skeleton) 75%);
+  background-size: 200% 100%;
+  animation: ek-shimmer 1.2s ease-in-out infinite;
+}
+
+.ek-skeleton-title {
+  width: 42%;
+  height: 14px;
+}
+
+.ek-skeleton-line {
+  width: 100%;
+}
+
+.ek-skeleton-short {
+  width: 68%;
+}
+
+@keyframes ek-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ek-skeleton {
+    animation: none;
+  }
+}
+
+/* Clarifying Question Card (ESK-013) */
+.ek-clarify-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 3px solid var(--ek-violet);
+}
+
+.ek-clarify-slot-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ek-text-muted);
+}
+
+.ek-clarify-question {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ek-text);
+}
+
+.ek-clarify-answer {
+  min-height: 54px;
+}
+
+.ek-clarify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ek-domain-override-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ek-override-label {
+  font-size: 11px;
+  color: var(--ek-text-muted);
+  white-space: nowrap;
+}
+
+.ek-domain-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--ek-text);
+  background-color: var(--ek-surface-muted);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-sm);
+}
+
+.ek-domain-select:focus {
+  outline: 2px solid var(--ek-orange);
+  outline-offset: 1px;
+  border-color: var(--ek-orange);
+}
+
+.ek-domain-pill.is-fallback {
+  color: var(--ek-text-muted);
+  background-color: var(--ek-surface-muted);
+  border-color: var(--ek-border-strong);
+}
+
+/* Output Area */
+.ek-output-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ek-output-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ek-output-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ek-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ek-domain-pill {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ek-domain-text);
+  background-color: var(--ek-domain-bg);
+  border: 1px solid var(--ek-domain-border);
+  border-radius: 999px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ek-output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ek-sections-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ek-section-card {
+  background-color: var(--ek-surface);
+  border: 1px solid var(--ek-border);
+  border-radius: var(--ek-radius-lg);
+  box-shadow: var(--ek-shadow);
+  overflow: hidden;
+}
+
+.ek-section-card > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  border-bottom: 1px solid transparent;
+  user-select: none;
+}
+
+.ek-section-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ek-section-card[open] > summary {
+  border-bottom-color: var(--ek-border);
+  border-left: 3px solid var(--ek-orange);
+}
+
+.ek-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ek-section-edited-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ek-orange);
+  white-space: nowrap;
+}
+
+.ek-section-body {
+  padding: 10px 12px;
+}
+
+.ek-section-editor {
+  min-height: 64px;
+  resize: none;
+  overflow-y: hidden;
+}
+
+/* Toast */
+.ek-toast {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: #FFFFFF;
+  background-color: #1F2937;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--ek-radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  z-index: 100;
+}
+
+.ek-toast.is-error {
+  background-color: var(--ek-red);
+}
+
+.ek-panel-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 4px 2px;
+  font-size: 11px;
+  color: var(--ek-text-muted);
+  text-align: center;
+  border-top: 1px solid var(--ek-border);
+}
+
+.ek-version-meta {
+  font-size: 10px;
+  opacity: 0.85;
+}
