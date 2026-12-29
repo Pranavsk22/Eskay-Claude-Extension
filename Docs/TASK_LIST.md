@@ -79,9 +79,9 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | 8 | `ESK-008` | Fine-Tune Schema-Guided Student Expansion Model on M5 Pro | Sandosh | `sandosh` | Phase 3 | `ESK-007` | `TODO` | — |
 | 9 | `ESK-009` | Implement Constrained Decoding Spec & Schema vs. Free-Text Ablation | Sandosh | `sandosh` | Phase 3 | `ESK-008` | `TODO` | — |
 | 10 | `ESK-010` | Export ONNX Models, Apply INT8 Quantization & Publish Model Bundle | Sandosh | `sandosh` | Phase 4A | `ESK-009` | `TODO` | — |
-| 11 | `ESK-011` | Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP | Hitesh | `hitesh` | Phase 4B | `ESK-002` | `IN PROGRESS` | — |
-| 12 | `ESK-012` | Build Extension UI, Input Validator & Editable Structured Output | Hitesh | `hitesh` | Phase 4B | `ESK-011` | `IN PROGRESS` | — |
-| 13 | `ESK-013` | Implement Domain Schema Selector & Ambiguity Gate UI Flow | Hitesh | `hitesh` | Phase 4B | `ESK-012` | `IN PROGRESS` | — |
+| 11 | `ESK-011` | Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP | Hitesh | `hitesh` | Phase 4B | `ESK-002` | `DONE` | PR #8 merged |
+| 12 | `ESK-012` | Build Extension UI, Input Validator & Editable Structured Output | Hitesh | `hitesh` | Phase 4B | `ESK-011` | `DONE` | PR #8 merged |
+| 13 | `ESK-013` | Implement Domain Schema Selector & Ambiguity Gate UI Flow | Hitesh | `hitesh` | Phase 4B | `ESK-012` | `DONE` | PR #8 merged |
 | 14 | `ESK-014` | Integrate ONNX Runtime Web Inference & Client Tokenizer | Hitesh | `hitesh` | Phase 4B | `ESK-010`, `ESK-013` | `TODO` | — |
 | 15 | `ESK-015` | Implement JS Constrained Decoding & Latency Instrumentation | Hitesh | `hitesh` | Phase 4B | `ESK-014` | `TODO` | — |
 | 16 | `ESK-016` | Implement On-Device Personalization Engine & Settings Reset | Hitesh | `hitesh` | Phase 5 | `ESK-013` | `TODO` | — |
@@ -625,7 +625,7 @@ As the ML lead, I want to export all trained student components to ONNX, apply I
 ---
 
 ### ESK-011: Refactor Extension MV3 for Side Panel / Popup & Local WASM CSP
-- [ ] **Status:** `IN PROGRESS`
+- [x] **Status:** `DONE` (Merged into `main` via PR #8)
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Extension Architecture & MV3 Refactor
@@ -668,12 +668,12 @@ As a browser extension developer, I want Eskay v3 packaged as a standalone Manif
 #### Definition of Done
 - [x] All subtasks checked off.
 - [x] Manifest validation and smoke load tests pass.
-- [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
+- [x] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR #8 merged into `main`.
 
 ---
 
 ### ESK-012: Build Extension UI, Input Validator & Editable Structured Output
-- [ ] **Status:** `IN PROGRESS`
+- [x] **Status:** `DONE` (Merged into `main` via PR #8)
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Core Extension UI
@@ -726,12 +726,12 @@ As an end user, I want a clean extension UI to type my rough idea (with characte
 #### Definition of Done
 - [x] All subtasks checked off.
 - [x] UI unit tests pass; live interactive walk-through verified in browser with mock adapter.
-- [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
+- [x] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR #8 merged into `main`.
 
 ---
 
 ### ESK-013: Implement Domain Schema Selector & Ambiguity Gate UI Flow
-- [ ] **Status:** `IN PROGRESS`
+- [x] **Status:** `DONE` (Merged into `main` via PR #8)
 - **Assignee:** `Hitesh`
 - **Branch:** `hitesh`
 - **Phase:** Phase 4B — Ambiguity Gate UX & Domain Routing
@@ -781,7 +781,7 @@ As an end user with a rough idea, I want Eskay to automatically detect the right
 #### Definition of Done
 - [x] All subtasks checked off.
 - [x] `node test/gate-ui-logic-test.js` passes 100%.
-- [ ] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR created to `main`.
+- [x] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, pushed to `hitesh`, PR #8 merged into `main`.
 
 ---
 
