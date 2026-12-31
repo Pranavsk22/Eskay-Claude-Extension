@@ -369,3 +369,13 @@ def test_filter_metrics_enforce_rejection_rate_and_checkpoint_consistency():
         calculate_filter_stats(94, 6, 100)
     with pytest.raises(ValueError, match="checkpoint count"):
         calculate_filter_stats(90, 5, 100)
+
+
+def test_filter_metrics_support_explicit_expected_count_subset():
+    stats = calculate_filter_stats(6000, 0, 6000, expected_count=6000)
+
+    assert stats["expected_record_count"] == 6000
+    assert stats["pass_rate"] == 1.0
+    assert stats["missing_label_count"] == 0
+    with pytest.raises(ValueError, match="below the required"):
+        calculate_filter_stats(6000, 0, 6000, expected_count=8150)

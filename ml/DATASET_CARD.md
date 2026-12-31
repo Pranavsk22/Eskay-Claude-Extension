@@ -1,18 +1,13 @@
 # Eskay v3 Qwen3 Distillation Dataset Card
 
-**Status:** ESK-005 is in progress. The historical Qwen3-8B pilot passed at
-100% and its 308 accepted records are preserved separately. The user initially
-selected Qwen3.5-9B for a fresh pilot. Two NVFP4 smoke-test records passed filtering,
-but that artifact was stopped after system memory fell to 7% free. A separate
-Q4_K_M 9B smoke attempt kept 32% free but took 358 seconds and produced no
-accepted record. The user then selected Qwen3.5-4B NVFP4 for the fresh pilot;
-its one smoke-test record passed filtering in 77.18 seconds with 43% free
-memory while loaded. The 300-record pilot is paused at 29 durable checkpoint
-rows; all 29 pass the filter (29/29), but this partial result is not the
-completed pilot pass rate. The last accepted ID is
-`p_7e7e987758f98608a346`; two additional attempted IDs have no accepted row
-yet and will be retried on resume. The model is unloaded; system memory is now
-67% free. The full-corpus run has not started.
+**Status:** Generation and automated validation are complete for the **6,000-row
+staged v2.0 Qwen3.5-4B NVFP4** corpus (`6,000 / 6,000` accepted, `0` rejected,
+`100.0%` filter pass rate, `0` test leakage). Domain-balanced training splits
+(`5,090` balanced records: `4,590` train + `500` dev) are materialized under
+`ml/data/interim/`. Final sign-off awaits human completion of the pending 5%
+quality spot-check (`300` rows) and the blinded `150`-row dev ambiguity review.
+Historical Qwen3-8B, Qwen3.5-9B, ESK-004 Claude, and v1.0/v1.1/v1.2 Qwen3.5-4B
+artifacts are preserved separately and are not mixed into this dataset.
 
 ## Intended Use
 
@@ -162,17 +157,64 @@ Qwen3, Apache-2.0 model, zero-cost, and consistent model-digest provenance.
 It emits `train_tasks.jsonl` and `dev_tasks.jsonl`, and checks IDs plus
 high-similarity overlap against the frozen split.
 
+## Final 6,000-Row Staged v2.0 Run (`qwen3.5:4b`, `nvfp4`)
+
+Following user approval of the 300-record staged v2.0 pilot (`295/300 = 98.33%`
+initial pass rate, `0` filter rejections), the full balanced 6,000-record run
+completed via `ml/scripts/distill_teacher.py --provider local_openai --local-mode
+staged --limit 6000` (prompt version `teacher_distill_qwen3_staged_v2.0`,
+`reasoning_effort: "none"`, digest
+`sha256:7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`).
+The final 2 quarantined records cleared on retry, yielding `6,000 / 6,000`
+accepted records with `0` rejected by `filter_distilled.py`, `0` empty replies,
+`0` `slot_check` leaks, `0` `B2B SaaS` boilerplate leaks, and `$0.00` cost
+(`16,490` stage calls, `95.14%` first-try stage rate, `10,494,120` input tokens,
+`5,315,863` output tokens, `35.5s` mean per-record latency, `59.17h` summed
+model latency).
+
+`ml/scripts/prepare_training_splits.py` was run with `--expected-count 6000
+--min-records 5090` (keeping the strict 95% filter gate intact; the default
+denominator remains `train + dev = 8,150` when `--expected-count` is omitted).
+Source domains are balanced at `1,200` per domain (`train`: `5,432`, `dev`:
+`568`); predicted `domain_id` agrees with `source_domain_id` on `5,427 / 6,000`
+(`90.45%`). Balancing by teacher-predicted `domain_id` retains `5,090` records
+(`4,590` train + `500` dev, dropping `842` train + `68` dev):
+
+| Domain | Train (balanced) | Train ambig / clear | Dev (balanced) | Dev ambig / clear |
+|---|---:|---:|---:|---:|
+| `creative_concept` | 918 | 723 / 195 (`78.8%`) | 100 | 84 / 16 (`84.0%`) |
+| `generic` | 918 | 312 / 606 (`34.0%`) | 100 | 26 / 74 (`26.0%`) |
+| `marketing_content` | 918 | 524 / 394 (`57.1%`) | 100 | 57 / 43 (`57.0%`) |
+| `research_framing` | 918 | 463 / 455 (`50.4%`) | 100 | 50 / 50 (`50.0%`) |
+| `software_requirements` | 918 | 703 / 215 (`76.6%`) | 100 | 79 / 21 (`79.0%`) |
+| **Total** | **4,590** | **2,725 / 1,865 (`59.4%`)** | **500** | **296 / 204 (`59.2%`)** |
+
+Materialized task-formatted training examples (`ml/data/interim/`):
+
+| Task | `train_tasks.jsonl` | `dev_tasks.jsonl` |
+|---|---:|---:|
+| `domain_classification` | 4,590 | 500 |
+| `ambiguity_scoring` | 4,590 | 500 |
+| `clarifying_question` | 2,725 | 296 |
+| `schema_expansion` | 7,315 | 796 |
+| **Total** | **19,220** | **2,092** |
+
 ## Human Review
 
-The planned manual quality spot-check is a random 5% of the final accepted
-corpus. The 15-record pilot spot-check is a separate review gate before scale.
-The historical Qwen3-8B sample was reviewed and approved on 2026-12-23. The
-new Qwen3.5-4B sample is still pending and must be reviewed before scaling.
-The 5% review applies after the selected full corpus has been generated.
+The historical Qwen3-8B 15-record sample was reviewed and approved on
+2026-12-23, and the staged v2.0 Qwen3.5-4B NVFP4 15-record pilot sample
+(`ml/data/raw/qwen35_4b_nvfp4_staged_pilot_review_15.jsonl`) was reviewed and
+approved prior to scaling.
 
-The planned `ml/data/dev_ambiguity_human.jsonl` contains 150–200 blinded dev
-examples with human-verified ambiguity labels and missing-slot annotations
-for ESK-007. It has not yet been created or reviewed.
+The following post-generation human-review deliverables are prepared and
+**pending** human annotation (no human-verified labels are fabricated):
+
+- **5% quality spot-check (`300` rows):**
+  `ml/data/interim/spot_check_review_template.jsonl` (pass completed file with
+  `--spot-check-review`).
+- **Blinded dev ambiguity benchmark (`150` rows):**
+  `ml/data/interim/dev_ambiguity_review_template.jsonl` (save verified labels to
+  `ml/data/dev_ambiguity_human.jsonl` for ESK-007).
 
 ## PII and Privacy
 
@@ -205,20 +247,33 @@ format):
 | `distilled_qwen3_filtered.jsonl` | 300 | `8c31b16d8f1d81dd895066c1885c6a6734aaf926e298c399dfadad52563a09d4` |
 | `raw/qwen3_pilot_review_15.jsonl` | 15 | `3a413b39dccb6f5f691f6ecb231ed40dfcedecb86bf5dce2bdd0b514c9d6046e` |
 
-Final task-file hashes, full-corpus counts, and zero-overlap results will be
-added after the full run and split preparation.
+Final staged v2.0 Qwen3.5-4B NVFP4 SHA-256 checksums (from
+`ml/reports/esk005_dataset_summary.json`):
+
+| File | Records | SHA-256 |
+|---|---:|---|
+| `distilled_qwen35_4b_nvfp4_staged.jsonl` | 6,000 | `ca2ec61086db81d461fbf1be566082b00370a94743ce34db16f3cc924d4fd46e` |
+| `distilled_qwen35_4b_nvfp4_staged_filtered.jsonl` | 6,000 | `ca2ec61086db81d461fbf1be566082b00370a94743ce34db16f3cc924d4fd46e` |
+| `raw/qwen35_4b_nvfp4_staged_filter_rejected.jsonl` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `interim/train_tasks.jsonl` | 19,220 | `97317c5057518f05c3b8100850b8e434bb6204615f5fb6daf2ae80856ae89b30` |
+| `interim/dev_tasks.jsonl` | 2,092 | `2b32cfd6b7820519918947646f3739994a5edeef5435117a0a1490b5344be256` |
 
 ## Limitations and Pending Work
 
-- Ollama, Qwen3-14B, Qwen3-8B, Qwen3.5-4B, and both Qwen3.5-9B variants are
-  installed. The 9B NVFP4 run has two accepted smoke records but caused severe
-  memory pressure; 9B Q4_K_M had no accepted smoke record. The 4B NVFP4
-  smoke passed; its pilot is paused at 29/300, with all 29 current checkpoint
-  rows passing the filter. The model is unloaded.
-- The historical Qwen3-8B pilot passed filtering with mean latency of 109.00
-  seconds per record. Its 308 accepted records remain separate from the new
-  Qwen3.5-4B pilot and target.
-- The new-model pilot, 6,000-row run, random 5% corpus audit, task splits, and
-  human ambiguity benchmark remain incomplete.
-- No claim is made that the Qwen3 training dataset is complete or ready for
-  student training.
+- The 6,000-row staged v2.0 Qwen3.5-4B NVFP4 corpus and its `5,090` strictly
+  predicted-domain-balanced training splits (`19,220` train + `2,092` dev task
+  examples) are generated with `0` filter rejections and `0` `test_frozen`
+  ID or >=80% word-trigram overlaps.
+- The 5% random quality spot-check (`300` rows) and the blinded `150`-row
+  `dev_ambiguity_human.jsonl` benchmark remain **pending human review**. Do not
+  treat teacher-generated labels as human-verified ground truth until those
+  reviews are completed.
+- The remaining `2,150` unselected `train`+`dev` source prompts (`1,958` train,
+  `192` dev) were intentionally outside the 6,000-row target and remain unused.
+- Historical Qwen3-8B (`308` rows), Qwen3.5-9B smoke attempts, ESK-004 Claude
+  artifacts, and prior Qwen3.5-4B v1.0/v1.1/v1.2 checkpoints remain separate.
+- Known minor pilot characteristics: occasional speculative details in Stage 3
+  `Constraints` and per-domain ambiguity skew (`creative_concept` /
+  `software_requirements` ~77–84% ambiguous vs. `generic` ~26–34%), mitigated
+  by per-domain class weights recorded in
+  `ml/reports/esk005_dataset_summary.json`.

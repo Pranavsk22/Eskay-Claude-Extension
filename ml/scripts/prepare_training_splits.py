@@ -722,6 +722,14 @@ def main() -> int:
     parser.add_argument("--schema", type=Path, default=ROOT / "schemas" / "schemas.v1.json")
     parser.add_argument("--min-records", type=int, default=6000)
     parser.add_argument("--min-filter-pass-rate", type=float, default=0.95)
+    parser.add_argument(
+        "--expected-count",
+        type=int,
+        help=(
+            "Expected teacher-labeled record count for the pass-rate denominator "
+            "(defaults to train + dev source count)."
+        ),
+    )
     parser.add_argument("--review-sample-size", type=int, default=DEFAULT_REVIEW_SAMPLE_SIZE)
     parser.add_argument("--seed", type=int, default=20261216)
     parser.add_argument(
@@ -734,6 +742,8 @@ def main() -> int:
         parser.error("--min-records cannot be negative")
     if not 0 <= args.min_filter_pass_rate <= 1:
         parser.error("--min-filter-pass-rate must be between 0 and 1")
+    if args.expected_count is not None and args.expected_count < 1:
+        parser.error("--expected-count must be positive")
     if not 150 <= args.review_sample_size <= 200:
         parser.error("--review-sample-size must be between 150 and 200")
 
@@ -771,7 +781,11 @@ def main() -> int:
         len(rejected_records),
         len(raw_teacher_records) if raw_checkpoint_exists else None,
         args.min_filter_pass_rate,
-        expected_count=len(source_splits["train"]) + len(source_splits["dev"]),
+        expected_count=(
+            args.expected_count
+            if args.expected_count is not None
+            else len(source_splits["train"]) + len(source_splits["dev"])
+        ),
     )
     spot_check_template = create_spot_check_template(teacher_records, args.seed)
     write_jsonl(args.spot_check_template_output, spot_check_template)

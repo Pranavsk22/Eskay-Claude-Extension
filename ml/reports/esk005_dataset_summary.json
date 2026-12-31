@@ -1,0 +1,171 @@
+{
+  "accepted_domain_counts": {
+    "dev": {
+      "creative_concept": {
+        "ambiguous": 84,
+        "ambiguous_ratio": 0.84,
+        "clear": 16,
+        "total": 100
+      },
+      "generic": {
+        "ambiguous": 26,
+        "ambiguous_ratio": 0.26,
+        "clear": 74,
+        "total": 100
+      },
+      "marketing_content": {
+        "ambiguous": 57,
+        "ambiguous_ratio": 0.57,
+        "clear": 43,
+        "total": 100
+      },
+      "research_framing": {
+        "ambiguous": 50,
+        "ambiguous_ratio": 0.5,
+        "clear": 50,
+        "total": 100
+      },
+      "software_requirements": {
+        "ambiguous": 79,
+        "ambiguous_ratio": 0.79,
+        "clear": 21,
+        "total": 100
+      }
+    },
+    "train": {
+      "creative_concept": {
+        "ambiguous": 723,
+        "ambiguous_ratio": 0.7875816993464052,
+        "clear": 195,
+        "total": 918
+      },
+      "generic": {
+        "ambiguous": 312,
+        "ambiguous_ratio": 0.33986928104575165,
+        "clear": 606,
+        "total": 918
+      },
+      "marketing_content": {
+        "ambiguous": 524,
+        "ambiguous_ratio": 0.5708061002178649,
+        "clear": 394,
+        "total": 918
+      },
+      "research_framing": {
+        "ambiguous": 463,
+        "ambiguous_ratio": 0.5043572984749455,
+        "clear": 455,
+        "total": 918
+      },
+      "software_requirements": {
+        "ambiguous": 703,
+        "ambiguous_ratio": 0.7657952069716776,
+        "clear": 215,
+        "total": 918
+      }
+    }
+  },
+  "accepted_teacher_record_counts": {
+    "dev": 500,
+    "train": 4590
+  },
+  "ambiguity_class_weights": {
+    "creative_concept": {
+      "false": 2.353846153846154,
+      "true": 0.6348547717842323
+    },
+    "generic": {
+      "false": 0.7574257425742574,
+      "true": 1.4711538461538463
+    },
+    "marketing_content": {
+      "false": 1.1649746192893402,
+      "true": 0.8759541984732825
+    },
+    "research_framing": {
+      "false": 1.0087912087912088,
+      "true": 0.9913606911447084
+    },
+    "software_requirements": {
+      "false": 2.1348837209302327,
+      "true": 0.6529160739687055
+    }
+  },
+  "dropped_for_domain_balance": {
+    "dev": 68,
+    "train": 842
+  },
+  "filtering": {
+    "accepted_record_count": 6000,
+    "effective_failure_rate": 0.0,
+    "expected_record_count": 6000,
+    "filter_input_count": 6000,
+    "filter_pass_rate": 1.0,
+    "missing_label_count": 0,
+    "pass_rate": 1.0,
+    "raw_checkpoint_sha256": "ca2ec61086db81d461fbf1be566082b00370a94743ce34db16f3cc924d4fd46e",
+    "raw_record_count": 6000,
+    "rejected_record_count": 0,
+    "rejection_file_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rejection_rate": 0.0
+  },
+  "human_review": {
+    "status": "pending",
+    "template_count": 150,
+    "template_path": "/Users/sandoshrajagopal/Eskay-Claude-Extension/ml/data/interim/dev_ambiguity_review_template.jsonl"
+  },
+  "source_record_counts": {
+    "dev": 760,
+    "test_frozen": 300,
+    "train": 7390
+  },
+  "source_split_sha256": {
+    "dev": "94c4653a42121ec62d5e12c5242126bd0fa794d63b1902e3200ab90983551b0f",
+    "test_frozen": "1dcde680ba1b204b2b51f813f27399d2f7385b9887875401baa5bc96e193608c",
+    "train": "8e493fb23a8d86249e3a5952ed3698644b2235c81f7858d71ffa08303a4516d4"
+  },
+  "spot_check": {
+    "sample_count": 300,
+    "sampling_fraction": 0.05,
+    "seed": 20261216,
+    "status": "pending human review",
+    "template_path": "/Users/sandoshrajagopal/Eskay-Claude-Extension/ml/data/interim/spot_check_review_template.jsonl"
+  },
+  "task_file_sha256": {
+    "dev_tasks.jsonl": "2b32cfd6b7820519918947646f3739994a5edeef5435117a0a1490b5344be256",
+    "train_tasks.jsonl": "97317c5057518f05c3b8100850b8e434bb6204615f5fb6daf2ae80856ae89b30"
+  },
+  "task_record_counts": {
+    "dev": {
+      "ambiguity_scoring": 500,
+      "clarifying_question": 296,
+      "domain_classification": 500,
+      "schema_expansion": 796
+    },
+    "train": {
+      "ambiguity_scoring": 4590,
+      "clarifying_question": 2725,
+      "domain_classification": 4590,
+      "schema_expansion": 7315
+    }
+  },
+  "teacher_input_sha256": "ca2ec61086db81d461fbf1be566082b00370a94743ce34db16f3cc924d4fd46e",
+  "teacher_provenance": {
+    "cost_usd": 0.0,
+    "license": "Apache-2.0",
+    "model": "qwen3.5:4b",
+    "model_digest": "sha256:7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13",
+    "model_family": "Qwen3.5",
+    "provider": "local_openai",
+    "quantization": "nvfp4"
+  },
+  "test_leakage": {
+    "high_similarity_pairs": 0,
+    "id_overlap": 0,
+    "similarity_threshold_percent": 80
+  },
+  "validated_teacher_record_counts": {
+    "dev": 568,
+    "train": 5432
+  }
+}
