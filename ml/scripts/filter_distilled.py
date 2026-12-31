@@ -13,9 +13,9 @@ from ml.scripts.collect_corpus import read_jsonl, write_jsonl
 from schemas.validate_schema import load_schema_pack, validate_expansion
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_INPUT = ROOT / "ml" / "data" / "raw" / "teacher_checkpoint.jsonl"
-DEFAULT_OUTPUT = ROOT / "ml" / "data" / "raw" / "teacher_filtered.jsonl"
-DEFAULT_QUARANTINE = ROOT / "ml" / "data" / "raw" / "filter_rejected.jsonl"
+DEFAULT_INPUT = ROOT / "ml" / "data" / "distilled_qwen3.jsonl"
+DEFAULT_OUTPUT = ROOT / "ml" / "data" / "distilled_qwen3_filtered.jsonl"
+DEFAULT_QUARANTINE = ROOT / "ml" / "data" / "raw" / "qwen3_filter_rejected.jsonl"
 DEFAULT_SCHEMA = ROOT / "schemas" / "schemas.v1.json"
 SLOT_COORDINATOR_RE = re.compile(
     r"\b(?:and|or)\b|[,;]|\?\s*(?:what|which|where|when|why|who|how)\b",
@@ -205,6 +205,37 @@ def filter_records(
     return accepted, rejected
 
 
+def calculate_filter_pass_rates(
+    accepted_count: int,
+    input_count: int,
+    expected_count: int | None = None,
+) -> dict[str, float | int]:
+    if (
+        not isinstance(accepted_count, int)
+        or isinstance(accepted_count, bool)
+        or accepted_count < 0
+        or not isinstance(input_count, int)
+        or isinstance(input_count, bool)
+        or input_count < 1
+        or accepted_count > input_count
+    ):
+        raise ValueError("Filter counts must be non-negative integers with accepted <= input.")
+    if expected_count is None:
+        expected_count = input_count
+    if (
+        not isinstance(expected_count, int)
+        or isinstance(expected_count, bool)
+        or expected_count < input_count
+    ):
+        raise ValueError("Expected record count must be an integer >= filter input count.")
+    return {
+        "input_count": input_count,
+        "expected_count": expected_count,
+        "filter_pass_rate": accepted_count / input_count,
+        "pass_rate": accepted_count / expected_count,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
@@ -212,31 +243,43 @@ def main() -> int:
     parser.add_argument("--quarantine", type=Path, default=DEFAULT_QUARANTINE)
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     parser.add_argument("--min-pass-rate", type=float, default=0.95)
+    parser.add_argument(
+        "--expected-count",
+        type=int,
+        help="Include missing/quarantined labels in the pass-rate denominator.",
+    )
     args = parser.parse_args()
     if not 0 <= args.min_pass_rate <= 1:
         parser.error("--min-pass-rate must be in [0, 1]")
+    if args.expected_count is not None and args.expected_count < 1:
+        parser.error("--expected-count must be positive")
 
     records = read_jsonl(args.input)
     if not records:
         parser.error(f"No distilled records found in {args.input}")
+    if args.expected_count is not None and args.expected_count < len(records):
+        parser.error("--expected-count cannot be smaller than the filter input count")
     accepted, rejected = filter_records(records, load_schema_pack(args.schema))
     write_jsonl(args.output, accepted)
     write_jsonl(args.quarantine, rejected)
-    pass_rate = len(accepted) / len(records)
+    pass_rates = calculate_filter_pass_rates(
+        len(accepted),
+        len(records),
+        args.expected_count,
+    )
     print(
         json.dumps(
             {
-                "input_count": len(records),
                 "accepted_count": len(accepted),
                 "rejected_count": len(rejected),
-                "pass_rate": pass_rate,
+                **pass_rates,
                 "output": str(args.output),
                 "quarantine": str(args.quarantine),
             },
             indent=2,
         )
     )
-    return 0 if pass_rate >= args.min_pass_rate else 1
+    return 0 if pass_rates["pass_rate"] >= args.min_pass_rate else 1
 
 
 if __name__ == "__main__":

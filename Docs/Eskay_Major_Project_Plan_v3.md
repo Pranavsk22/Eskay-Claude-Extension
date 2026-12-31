@@ -69,7 +69,7 @@ This keeps the technical spine that made the Eskay v2 compression plan defensibl
  
 A major project write-up and an IEEE-track paper need a falsifiable hypothesis, not a feature description. Eskay v3 is built around three explicit, testable claims:
  
-- **H1 — Distillation fidelity:** A small, on-device student model's expansions lead to downstream task outputs that are statistically indistinguishable in quality from expansions produced by the full-size teacher model (Claude), despite running at a fraction of the cost and with no server round-trip.
+- **H1 — Distillation fidelity:** A small, on-device student model's expansions lead to downstream task outputs that are statistically indistinguishable in quality from expansions produced by the full-size teacher model (local Qwen3.5 for ESK-005), despite running at a fraction of the cost and with no server round-trip.
 - **H2 — Value-add over raw prompting:** Executing an expanded prompt produces measurably better downstream outputs than executing the user's raw input, across multiple domains, as judged by blinded human raters — not merely "looks more detailed."
 - **H3 — Elicitation beats guessing:** For inputs the ambiguity classifier flags as underspecified, asking one clarifying question before expanding produces better downstream outputs than expanding immediately with guessed defaults.
  
@@ -149,8 +149,10 @@ Define 3–4 target domains at project start, each with its own fixed output sch
 ### 6.2 Teacher-generated training data
  
 - For each domain, collect or synthesize a corpus of rough, underspecified user inputs (self-authored variety + scraped/paraphrased public examples, e.g., from game-design forums, product-brief templates, r/gamedesign-style posts — respecting licensing, and documenting sourcing in a dataset card).
-- Use Claude as the **teacher** to produce, per input: (a) an ambiguity label (is this input missing information critical to a good expansion, and which schema slots are affected), (b) a clarifying question when ambiguous, and (c) a full schema-filled expansion, both for the raw input and for the (input + clarification) pair.
-- Target size: 6,000–10,000 labeled examples across domains — smaller than the compression corpus in the v2 plan because schema-guided generation needs less raw volume than token-level classification, but should still be split per domain (roughly balanced) for the ablations in Section 11.
+- **ESK-004** used Claude for its historical 300-record pilot. For **ESK-005 student-training data**, the current candidate is the Apache-2.0 Qwen3.5-4B NVFP4 model locally through Ollama on the 16-GiB machine; the Qwen3.5-9B attempts either caused memory pressure or failed the smoke check. Exclude every Claude-labeled record from the student corpus and do not send corpus prompts to a hosted teacher. Keep model checkpoints separate and record the exact digest, quantization, and license source.
+- The selected local Qwen3.5 teacher produces, per input: (a) an ambiguity label (is this input missing information critical to a good expansion, and which schema slots are affected), (b) a clarifying question when ambiguous, and (c) a full schema-filled expansion, both for the raw input and for the (input + clarification) pair. Run a 300-record pilot first, require at least a 95% filter pass rate, measure throughput, and pause for human review of 15 records before scaling.
+- Apache-2.0 describes the Qwen3.5 model artifact; it does not by itself determine the copyright or licensing status of generated outputs. Preserve the source-record license and document teacher provenance without making a broader legal conclusion.
+- The approved full-corpus target is 6,000 balanced examples across domains, within the 6,000–10,000 range in the original project plan.
 - Quality filters: reject teacher outputs that don't validate against the target schema (missing/malformed sections), and manually spot-check a random 5% sample before training, exactly as in the Eskay v2 plan's Section 5.3 equivalent.
  
 ### 6.3 Distillation target
@@ -205,7 +207,7 @@ This section is what turns the build into a paper. Structure it around the three
  
 ### 11.1 Testing H1 — Distillation fidelity
  
-- Generate expansions for a held-out test set (200–300 inputs across domains) using both the teacher (Claude) and the distilled student model.
+- Generate expansions for a separately governed held-out evaluation set (200–300 inputs across domains) using both the local Qwen3.5 teacher and the distilled student model. Do not repurpose `test_frozen.jsonl` for teacher generation or training.
 - Execute **both** expanded prompts against a fixed downstream target model (e.g., a consistent, separate LLM used only for this evaluation step, not the teacher itself, to avoid self-preference bias).
 - Blind, randomized human evaluation (2+ raters, report inter-rater agreement — e.g., Cohen's kappa) judging downstream output quality on defined criteria (specificity, usefulness, faithfulness to user intent) — not judging the prompts themselves.
 - Statistical test (paired t-test or Wilcoxon signed-rank, depending on score distribution) on whether student-expansion downstream quality differs significantly from teacher-expansion downstream quality. The goal is to demonstrate **no significant difference**, which is the actual claim of H1.
@@ -258,7 +260,7 @@ Document explicitly, as a report/paper section, not an afterthought:
  
 | Item | Est. Cost | Notes |
 |---|---|---|
-| Teacher labeling (Claude API, ~6k–10k examples across 3 label types) | $20–45 | Pilot on ~300 examples first (~$1–2) before committing to the full run |
+| Teacher labeling (local Qwen3.5, ~6k examples across 3 label types) | $0 API cost | Runs locally; hardware, electricity, and storage costs are not included |
 | Downstream-execution evaluation calls (H1/H2/H3, ~200–300 test inputs × multiple conditions) | $10–20 | Use a smaller/cheaper model for the fixed downstream target where reasonable, provided it's held constant across conditions |
 | Compute for training (student model, 60M–350M params) | $0–15 | Free-tier Colab/Kaggle GPU hours likely sufficient; budget a small amount for overflow |
 | Hosting/misc (model artifact hosting, extension distribution) | ~$0 | GitHub + browser store free tiers |
@@ -299,7 +301,7 @@ Mapped to a six-month (24-week) major-project structure, with the write-up runni
  
 **Tasks:**
 - Collect/author raw rough-input examples per domain.
-- Run the Claude teacher-labeling pilot (~300 examples, ~$1–2) and manually review quality before scaling up.
+- Run the local Qwen3.5 teacher-labeling pilot (~300 examples, $0 API cost) and manually review quality before scaling up; ESK-004 Claude pilot rows are excluded from student training.
 - Scale to full corpus (6k–10k examples); apply quality filters; write the dataset card (sourcing, licensing, category breakdown).
  
 **Deliverables:** Quality-filtered training corpus; dataset card; pilot-review notes.
@@ -407,5 +409,5 @@ Mapped to a six-month (24-week) major-project structure, with the write-up runni
 - Madaan, A., et al. (2023). *Self-Refine: Iterative Refinement with Self-Feedback.*
 - Pan, Z., et al. (2024). *LLMLingua-2: Data Distillation for Efficient and Faithful Task-Agnostic Prompt Compression.*
 - Eskay v1/v2 project lineage (internal project history — v1: heuristic Chrome-extension prompt shortener; v2: planned distilled prompt-compression system).
-- Anthropic API pricing — re-verify at Anthropic's official pricing page before committing to any full data-labeling run, since rates change over time.
+- Optional hosted full-power mode pricing — verify the chosen provider's official pricing before enabling paid runtime requests. ESK-005 local Qwen3.5 data labeling has no API charges.
  

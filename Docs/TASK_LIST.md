@@ -12,12 +12,13 @@
 | Team Member | Git Branch | Laptop / Role Focus | Ticket Block(s) | Ticket Count |
 |---|---|---|---|---|
 | **Pranav** | `pranav` | Project Lead — Schema/Contract Freeze, Offline Eval Harness, Patent Package & Final Defense | `ESK-001`–`ESK-002`, `ESK-020`–`ESK-023` | 6 tickets (26%) |
-| **Sandosh** | `sandosh` | MacBook M5 Pro (Apple Silicon MPS) — Data Curation, Claude Teacher Distillation, Backbone Benchmarking, Student Fine-Tuning, Constrained Decoding Spec, ONNX & INT8 Quantization | `ESK-003`–`ESK-010` | 8 tickets (35%) |
+| **Sandosh** | `sandosh` | MacBook M5 Pro (Apple Silicon MPS) — Data Curation, Local Qwen3 Teacher Distillation, Backbone Benchmarking, Student Fine-Tuning, Constrained Decoding Spec, ONNX & INT8 Quantization | `ESK-003`–`ESK-010` | 8 tickets (35%) |
 | **Hitesh** | `hitesh` | Development Laptop — MV3 Side-Panel/Popup Extension, Input/Output UI, Ambiguity Gate UI, ONNX Runtime Web, JS Constrained Decoder, Personalization, Full-Power Mode, Testing & Packaging | `ESK-011`–`ESK-019` | 9 tickets (39%) |
 
 ### Status Legend & Coding Agent Marking Rules
 - `TODO`: Not yet started.
 - `IN PROGRESS`: Currently being implemented on the assignee's branch.
+- `BLOCKED`: Cannot proceed until the named external approval or prerequisite is resolved.
 - `PR OPEN`: Implementation, tests, and DoD verified; pushed to assignee's branch; Pull Request open against `main` (awaiting review/merge).
 - `DONE`: PR merged into `main`.
 - **Agent Rule:** When completing a ticket on your branch, update the ticket's status in **both** the Sequential Queue table and the ticket header to `DONE (PR #<id> pending merge)` (or `PR OPEN`), check off `[x]` on every completed subtask and DoD item, and include that `Docs/TASK_LIST.md` update in your PR so `main` automatically stays synchronized upon merge.
@@ -73,7 +74,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
 | 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `DONE` | PR #4 merged |
 | 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `DONE` | PR #6 merged |
-| 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `TODO` | — |
+| 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `IN PROGRESS` | — |
 | 6 | `ESK-006` | Benchmark Candidate Student Backbones & Lock Architecture | Sandosh | `sandosh` | Phase 3 | `ESK-005` | `TODO` | — |
 | 7 | `ESK-007` | Train Domain Selector, Ambiguity Classifier & Question Generator | Sandosh | `sandosh` | Phase 3 | `ESK-006` | `TODO` | — |
 | 8 | `ESK-008` | Fine-Tune Schema-Guided Student Expansion Model on M5 Pro | Sandosh | `sandosh` | Phase 3 | `ESK-007` | `TODO` | — |
@@ -325,7 +326,7 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 ---
 
 ### ESK-005: Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card
-- [ ] **Status:** `TODO`
+- [x] **Status:** `IN PROGRESS` — clean-room distillation uses only local Apache-2.0 Qwen3 outputs; all Claude-labeled records are excluded from student training.
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Full Distillation Corpus & Dataset Card
@@ -337,7 +338,10 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 As the ML lead, I want to scale the validated teacher distillation pipeline to the full 6,000–10,000 example corpus, filter out invalid records, format multi-task training files, and publish a dataset card, so that student training proceeds on clean, well-documented data.
 
 #### Detailed Requirements & Context
-- Run `distill_teacher.py` + `filter_distilled.py` across the full `train` and `dev` splits (excluding `test_frozen`!) to produce **6,000–10,000 valid labeled examples** balanced across domains (budget ~$20–45 per Plan v3 §13; monitor spend guardrails).
+- For ESK-005 student-training data, use a local Apache-2.0 Qwen-family teacher only. The current Qwen3.5-4B NVFP4 pilot/full-corpus candidate must stay separate from the historical Qwen3-8B and Qwen3.5-9B checkpoints. Do not send corpus prompts to Claude or include any ESK-004 Claude-labeled rows in student training files; preserve the ESK-004 outputs separately and unused.
+- Run `distill_teacher.py` with `--provider local_openai` against the local Qwen3.5-4B server, then filter `ml/data/distilled_qwen35_4b_nvfp4.jsonl` into its separate accepted file. Keep quarantined records at `ml/data/raw/qwen35_4b_nvfp4_quarantine.jsonl`.
+- Distill only the `train` and `dev` splits (excluding `test_frozen` from generation and training) to produce the approved **6,000 balanced labeled examples**, within the original 6,000–10,000 range. The frozen split may be read only by the explicit leakage guard.
+- Use a 300-record local pilot, require at least 95% schema/filter pass rate, report measured throughput, and pause for the user's 15-record spot-check before scaling to the approved balanced 6,000-record target.
 - Perform the Plan v3 §6.2 **random 5% manual spot-check** on a sample of the scaled corpus and record pass metrics.
 - Create `ml/scripts/prepare_training_splits.py` that converts the filtered JSONL into clean task-formatted datasets:
   - Task A: Domain Classification (`raw_input -> domain_id`)
@@ -348,7 +352,7 @@ As the ML lead, I want to scale the validated teacher distillation pipeline to t
 - Write `ml/DATASET_CARD.md` documenting: sourcing & licenses, domain counts, ambiguous vs. clear ratio, filtering/rejection rates, spot-check accuracy, PII mitigation, and split checksums (`NFR-SEC-3`).
 
 #### Subtasks
-- [ ] Run full-scale teacher distillation with budget cap and checkpointing to achieve 6,000–10,000 validated training+dev records.
+- [ ] Run full-scale local Qwen3.5 distillation with per-record checkpointing to achieve the approved 6,000 validated training+dev records; do not use Claude-labeled rows.
 - [ ] Run `filter_distilled.py` and verify domain balance and ambiguous/clear class ratios.
 - [ ] Spot-check a random 5% sample (~300–500 records) and document quality findings.
 - [ ] Generate task-specific training files via `ml/scripts/prepare_training_splits.py` (never touching `test_frozen.jsonl`).

@@ -19,6 +19,14 @@ ml/.venv/
 venv/
 
 # Large intermediate ML weights, checkpoints & raw scraped data
+ml/data/distilled_qwen3.jsonl
+ml/data/distilled_qwen3_filtered.jsonl
+ml/data/distilled_qwen35_9b.jsonl
+ml/data/distilled_qwen35_9b_filtered.jsonl
+ml/data/distilled_qwen35_9b_q4km.jsonl
+ml/data/distilled_qwen35_9b_q4km_filtered.jsonl
+ml/data/distilled_qwen35_4b_nvfp4.jsonl
+ml/data/distilled_qwen35_4b_nvfp4_filtered.jsonl
 ml/checkpoints/
 ml/data/raw/
 ml/data/interim/
