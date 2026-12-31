@@ -74,7 +74,7 @@ Tickets are ordered into **four long, single-owner consecutive blocks** so each 
 | 2 | `ESK-002` | Define Inference Contract, Artifact Spec & Workspace Layout | Pranav | `pranav` | Phase 1 | `ESK-001` | `DONE` | PR #2 merged |
 | 3 | `ESK-003` | Set Up M5 Pro ML Workspace & Collect Raw Prompt Corpus | Sandosh | `sandosh` | Phase 2 | `ESK-002` | `DONE` | PR #4 merged |
 | 4 | `ESK-004` | Implement Claude Teacher Distillation Pipeline & 300-Sample Pilot | Sandosh | `sandosh` | Phase 2 | `ESK-003` | `DONE` | PR #6 merged |
-| 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `IN PROGRESS` (reviews pending) | PR #10 merged |
+| 5 | `ESK-005` | Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card | Sandosh | `sandosh` | Phase 2 | `ESK-004` | `DONE` | PR #10 merged |
 | 6 | `ESK-006` | Benchmark Candidate Student Backbones & Lock Architecture | Sandosh | `sandosh` | Phase 3 | `ESK-005` | `TODO` | — |
 | 7 | `ESK-007` | Train Domain Selector, Ambiguity Classifier & Question Generator | Sandosh | `sandosh` | Phase 3 | `ESK-006` | `TODO` | — |
 | 8 | `ESK-008` | Fine-Tune Schema-Guided Student Expansion Model on M5 Pro | Sandosh | `sandosh` | Phase 3 | `ESK-007` | `TODO` | — |
@@ -326,7 +326,7 @@ As the ML lead, I want a scripted, resumable Claude teacher distillation pipelin
 ---
 
 ### ESK-005: Scale Teacher Corpus to 6k–10k Examples & Publish Dataset Card
-- [x] **Status:** `IN PROGRESS` (PR #10 merged; 2 human-review templates pending) — clean-room distillation uses only local Apache-2.0 Qwen3 outputs; all Claude-labeled records are excluded from student training.
+- [x] **Status:** `DONE` (Merged into `main` via PR #10; 2 manual review templates deferred & still `pending`) — clean-room distillation uses only local Apache-2.0 Qwen3 outputs; all Claude-labeled records are excluded from student training.
 - **Assignee:** `Sandosh`
 - **Branch:** `sandosh`
 - **Phase:** Phase 2 — Full Distillation Corpus & Dataset Card
@@ -354,9 +354,9 @@ As the ML lead, I want to scale the validated teacher distillation pipeline to t
 #### Subtasks
 - [x] Run full-scale local Qwen3.5 distillation with per-record checkpointing to achieve the approved 6,000 validated training+dev records; do not use Claude-labeled rows.
 - [x] Run `filter_distilled.py` and verify domain balance and ambiguous/clear class ratios.
-- [ ] Spot-check a random 5% sample (~300–500 records) and document quality findings. *(300-row template ready at `ml/data/interim/spot_check_review_template.jsonl`.)*
+- [ ] Spot-check a random 5% sample (~300–500 records) and document quality findings. *(Deferred; 300-row template ready at `ml/data/interim/spot_check_review_template.jsonl`.)*
 - [x] Generate task-specific training files via `ml/scripts/prepare_training_splits.py` (never touching `test_frozen.jsonl`).
-- [ ] Create human-verified dev ambiguity subset (`ml/data/dev_ambiguity_human.jsonl`) for `ESK-007` calibration. *(Blinded 150-row template ready at `ml/data/interim/dev_ambiguity_review_template.jsonl`.)*
+- [ ] Create human-verified dev ambiguity subset (`ml/data/dev_ambiguity_human.jsonl`) for `ESK-007` calibration. *(Deferred; blinded 150-row template ready at `ml/data/interim/dev_ambiguity_review_template.jsonl`.)*
 - [x] Publish `ml/DATASET_CARD.md` and commit dataset summary stats + split SHA-256 checksums.
 
 #### Acceptance Criteria
@@ -373,7 +373,7 @@ As the ML lead, I want to scale the validated teacher distillation pipeline to t
 - `TC-005-2`: Leakage assertion verifies `0` shared IDs or high-similarity text matches with `test_frozen.jsonl`.
 
 #### Definition of Done
-- [ ] All subtasks checked off. *(4/6 complete; 5% spot-check and blinded dev ambiguity review pending human annotation.)*
+- [ ] All subtasks checked off. *(4/6 complete; 5% spot-check and blinded dev ambiguity review deferred as `pending` by owner.)*
 - [x] Corpus validation tests pass; `ml/DATASET_CARD.md` committed.
 - [x] `Docs/TASK_LIST.md` updated, zero conflicts with `main`, PR #10 merged from `sandosh` to `main`.
 
